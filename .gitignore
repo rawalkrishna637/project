@@ -14,9 +14,8 @@ frontend/dist/
 backend/.env
 frontend/.env
 
-# Face recognition models (download with: flask --app run.py download-models)
+# Face recognition models are committed so a fresh clone runs immediately.
 backend/models/
-smartattend/models/
 
 # Logs
 *.log
