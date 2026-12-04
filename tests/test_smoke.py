@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from smartattend.extensions import db
 from smartattend.models import (
@@ -59,7 +59,7 @@ def test_login_failure(client):
     assert b"Invalid username or password" in response.data
 
 
-def test_teacher_has_full_admin_access(client):
+def test_teacher_can_access_staff_pages(client):
     login(client, "teacher1", "teacher123")
     assert client.get("/admin/students").status_code == 200
     assert client.get("/admin/users").status_code == 200
@@ -432,6 +432,97 @@ def test_reports_overview_students_and_subjects(admin_client, app):
     assert b"100.0%" in response.data
 
 
+def test_teacher_cannot_manage_staff_accounts(teacher_client, app):
+    ids = app.config["TEST_IDS"]
+    page = teacher_client.get("/admin/users")
+    assert b"Only an administrator can create teacher or administrator accounts" in page.data
+
+    response = teacher_client.post(
+        f"/admin/users/{ids['teacher']}/edit",
+        data={"username": "hijack", "password": "secret9"},
+        follow_redirects=True,
+    )
+    assert b"Teachers can only edit student accounts" in response.data
+
+    response = teacher_client.post(
+        f"/admin/users/{ids['outsider']}/delete",
+        data={"confirm": "remove"},
+        follow_redirects=True,
+    )
+    assert b"Teachers can only delete student accounts" in response.data
+
+    response = teacher_client.post(
+        f"/admin/users/{ids['admin']}/toggle",
+        follow_redirects=True,
+    )
+    assert b"Teachers can only deactivate student accounts" in response.data
+
+    response = teacher_client.post(
+        "/admin/users/new",
+        data={
+            "name": "Rogue Teacher",
+            "username": "rogue1",
+            "role": "teacher",
+            "password": "secret9",
+        },
+        follow_redirects=True,
+    )
+    assert b"Teachers can only create student logins" in response.data
+
+    with app.app_context():
+        assert db.session.get(User, ids["outsider"]) is not None
+        assert db.session.get(User, ids["admin"]).active is True
+        assert User.query.filter_by(username="rogue1").first() is None
+
+
+def test_teacher_can_manage_student_login(teacher_client, app):
+    student_user_id = app.config["TEST_IDS"]["student_user"]
+
+    teacher_client.post(
+        f"/admin/users/{student_user_id}/edit",
+        data={"username": "asha.rao", "password": "secret7"},
+        follow_redirects=True,
+    )
+    with app.app_context():
+        user = db.session.get(User, student_user_id)
+        assert user.username == "asha.rao"
+        assert user.check_password("secret7")
+
+    response = teacher_client.post(
+        f"/admin/users/{student_user_id}/delete",
+        data={"confirm": "remove"},
+        follow_redirects=True,
+    )
+    assert b"User asha.rao removed" in response.data
+    with app.app_context():
+        assert db.session.get(User, student_user_id) is None
+
+
+def test_admin_can_manage_other_admin(admin_client, app):
+    with app.app_context():
+        second = User(name="Second Admin", username="admin2", role="admin")
+        second.set_password("admin456")
+        db.session.add(second)
+        db.session.commit()
+        second_id = second.id
+
+    response = admin_client.post(
+        f"/admin/users/{second_id}/edit",
+        data={"username": "admin-two", "password": ""},
+        follow_redirects=True,
+    )
+    assert b"Account admin-two updated" in response.data
+
+    response = admin_client.post(
+        f"/admin/users/{second_id}/delete",
+        data={"confirm": "remove"},
+        follow_redirects=True,
+    )
+    assert b"User admin-two removed" in response.data
+    with app.app_context():
+        assert db.session.get(User, second_id) is None
+
+
 def test_timetable_save_stack(admin_client, app):
     day = date.today()
     classroom_id = app.config["TEST_IDS"]["classroom"]
@@ -599,3 +690,101 @@ def test_calendar_day_roster_and_start_from_slot(admin_client, app):
     ).get_json()
     assert again["existed"] is True
     assert again["session_id"] == session_id
+
+
+def test_teacher_user_listing_hides_admins(teacher_client):
+    page = teacher_client.get("/admin/users")
+    assert page.status_code == 200
+    assert b"<td>admin</td>" not in page.data
+    assert b"teacher2" in page.data
+    assert b"1hk24cs001" in page.data
+
+
+def test_admin_user_listing_shows_admins(admin_client):
+    page = admin_client.get("/admin/users")
+    assert page.status_code == 200
+    assert b"<td>admin</td>" in page.data
+
+
+def test_teacher_registration_accepts_all_codes(client, app):
+    for index, code in enumerate(("9763422296", "7795872955"), start=1):
+        response = client.post(
+            "/register",
+            data={
+                "name": f"New Teacher {index}",
+                "username": f"newteacher{index}",
+                "role": "teacher",
+                "security_code": code,
+                "password": "secret9",
+                "confirm": "secret9",
+            },
+            follow_redirects=True,
+        )
+        assert b"Teacher account created" in response.data
+
+    response = client.post(
+        "/register",
+        data={
+            "name": "Bad Code",
+            "username": "badcode",
+            "role": "teacher",
+            "security_code": "0000000000",
+            "password": "secret9",
+            "confirm": "secret9",
+        },
+        follow_redirects=True,
+    )
+    assert b"teacher registration code is incorrect" in response.data
+
+    with app.app_context():
+        assert User.query.filter_by(username="newteacher1").one()
+        assert User.query.filter_by(username="newteacher2").one()
+        assert User.query.filter_by(username="badcode").first() is None
+
+
+def test_student_portal_calendar_schedule_and_bio(client, app):
+    login(client, "1hk24cs001", "student123")
+    tomorrow = date.today() + timedelta(days=1)
+    with app.app_context():
+        db.session.add(
+            TimetableSlot(
+                classroom_id=app.config["TEST_IDS"]["classroom"],
+                subject_id=app.config["TEST_IDS"]["subject"],
+                date=tomorrow,
+                start_time=time(9, 0),
+                end_time=time(9, 50),
+            )
+        )
+        db.session.commit()
+
+    schedule = client.get("/sessions/mine/schedule")
+    assert schedule.status_code == 200
+    assert b"Upcoming classes" in schedule.data
+    assert b"CS601" in schedule.data
+
+    calendar_page = client.get("/sessions/mine/calendar")
+    assert calendar_page.status_code == 200
+    assert b"Attendance calendar" in calendar_page.data
+    assert b"scheduled" in calendar_page.data
+
+    long_bio = " ".join(["word"] * 51)
+    response = client.post(
+        "/sessions/mine/bio", data={"bio": long_bio}, follow_redirects=True
+    )
+    assert b"50 words or fewer" in response.data
+    with app.app_context():
+        user = User.query.filter_by(username="1hk24cs001").one()
+        assert user.bio is None
+
+    response = client.post(
+        "/sessions/mine/bio",
+        data={"bio": "I enjoy databases, cricket and building small web apps."},
+        follow_redirects=True,
+    )
+    assert b"Bio updated" in response.data
+    with app.app_context():
+        user = User.query.filter_by(username="1hk24cs001").one()
+        assert user.bio == "I enjoy databases, cricket and building small web apps."
+
+    assert client.post("/sessions/timetable/add", data={}).status_code == 403
+    assert client.get("/admin/students").status_code == 403

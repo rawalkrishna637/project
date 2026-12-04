@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Upcoming classes · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Upcoming classes</h1>
+    {% if student %}
+    <p class="muted">{{ student.usn }} · {{ student.name }} · {{ student.classroom.name }}</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if not student %}
+<section class="panel">
+  <p class="empty">Your login is not linked to a student record yet. Ask a teacher to link it under User accounts.</p>
+</section>
+{% else %}
+<section class="panel">
+  <div class="panelhead"><h2>Next classes</h2></div>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Date</th><th>Time</th><th>Subject</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>
+          {% if row.is_today %}<span class="badge active">Today</span>{% endif %}
+          {{ row.slot.date.strftime("%a, %d %b %Y") }}
+        </td>
+        <td>{{ row.slot.start_time.strftime("%H:%M") }}–{{ row.slot.end_time.strftime("%H:%M") }}</td>
+        <td>{{ row.slot.subject.code }} · {{ row.slot.subject.name }}</td>
+        <td>
+          {% if row.status == "open" %}
+          <span class="badge open">in progress</span>
+          {% elif row.status == "closed" %}
+          <span class="badge closed">completed</span>
+          {% else %}
+          <span class="badge neutral">scheduled</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No upcoming classes are scheduled for your class yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -6,6 +6,19 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 DEFAULT_SECRET = "dev-only-change-me"
+DEFAULT_REGISTRATION_CODES = ("1hk24cs099", "9763422296", "7795872955")
+
+
+def registration_codes():
+    codes = list(DEFAULT_REGISTRATION_CODES)
+    extra = os.environ.get("TEACHER_REGISTRATION_CODES") or os.environ.get(
+        "TEACHER_REGISTRATION_CODE", ""
+    )
+    for code in extra.split(","):
+        code = code.strip()
+        if code and code not in codes:
+            codes.append(code)
+    return codes
 
 
 class Config:
@@ -24,6 +37,5 @@ class Config:
     FACE_MATCH_THRESHOLD = float(os.environ.get("FACE_MATCH_THRESHOLD", "0.45"))
     FACE_MATCH_MARGIN = float(os.environ.get("FACE_MATCH_MARGIN", "0.05"))
     FACE_SAMPLES_PER_STUDENT = int(os.environ.get("FACE_SAMPLES_PER_STUDENT", "5"))
-    TEACHER_REGISTRATION_CODE = os.environ.get(
-        "TEACHER_REGISTRATION_CODE", "1hk24cs099"
-    )
+    TEACHER_REGISTRATION_CODES = registration_codes()
+    TEACHER_REGISTRATION_CODE = TEACHER_REGISTRATION_CODES[0]

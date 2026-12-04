@@ -40,6 +40,12 @@ def create_app(test_config=None):
 
     with app.app_context():
         db.create_all()
+        from sqlalchemy import inspect, text
+
+        user_columns = {col["name"] for col in inspect(db.engine).get_columns("users")}
+        if "bio" not in user_columns:
+            db.session.execute(text("ALTER TABLE users ADD COLUMN bio VARCHAR(500)"))
+            db.session.commit()
 
     from .utils import get_current_user
 

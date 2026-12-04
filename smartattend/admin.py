@@ -25,7 +25,7 @@ from .models import (
     TeacherClass,
     User,
 )
-from .utils import get_current_user, roles_required
+from .utils import can_manage_user, get_current_user, roles_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -347,9 +347,16 @@ def users():
         .order_by(Student.usn)
         .all()
     )
+    actor = get_current_user()
+    query = User.query
+    if actor.role != "admin":
+        # Teachers may see other teachers and students, never administrators.
+        query = query.filter(User.role != "admin")
+    all_users = query.order_by(User.role, User.name).all()
     return render_template(
         "users.html",
-        users=User.query.order_by(User.role, User.name).all(),
+        users=all_users,
+        manageable={u.id: can_manage_user(actor, u) for u in all_users},
         unlinked_students=unlinked_students,
     )
 
@@ -361,6 +368,9 @@ def user_new():
     password = request.form.get("password", "")
     student = None
     errors = []
+
+    if get_current_user().role != "admin" and role != "student":
+        errors.append("Teachers can only create student logins.")
 
     if role == "student":
         student_id = request.form.get("student_id", type=int)
@@ -413,6 +423,9 @@ def user_new():
 @roles_required("admin", "teacher")
 def user_toggle(user_id):
     user = db.session.get(User, user_id) or abort(404)
+    if not can_manage_user(get_current_user(), user):
+        flash("Teachers can only deactivate student accounts.", "error")
+        return redirect(url_for("admin.users"))
     if user.id == get_current_user().id:
         flash("You cannot deactivate your own account.", "error")
     else:
@@ -426,6 +439,9 @@ def user_toggle(user_id):
 @roles_required("admin", "teacher")
 def user_edit(user_id):
     user = db.session.get(User, user_id) or abort(404)
+    if not can_manage_user(get_current_user(), user):
+        flash("Teachers can only edit student accounts.", "error")
+        return redirect(url_for("admin.users"))
     username_value = user.username
     if request.method == "POST":
         username_value = request.form.get("username", "").strip()
@@ -472,6 +488,9 @@ def user_edit(user_id):
 @roles_required("admin", "teacher")
 def user_delete(user_id):
     user = db.session.get(User, user_id) or abort(404)
+    if not can_manage_user(get_current_user(), user):
+        flash("Teachers can only delete student accounts.", "error")
+        return redirect(url_for("admin.users"))
     if user.id == get_current_user().id:
         flash("You cannot delete your own account.", "error")
         return redirect(url_for("admin.users"))

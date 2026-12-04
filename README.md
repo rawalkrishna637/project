@@ -28,7 +28,7 @@ Demo logins created by `seed`:
 | Username     | Password    | Role                     |
 |--------------|-------------|--------------------------|
 | `admin`      | `admin123`  | Administrator            |
-| `teacher1`   | `teacher123`| Teacher (admin-equal)    |
+| `teacher1`   | `teacher123`| Teacher (manages student logins) |
 | `1hk24cs001` | `student123`| Student (view-only)      |
 
 Change these before any real use.

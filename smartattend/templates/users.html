@@ -2,6 +2,9 @@
 {% block title %}User accounts · SMART ATTEND{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>User accounts</h1></div>
+{% if current_user.role != "admin" %}
+<p class="muted">You can see teacher and student accounts. You can create, edit and delete student logins only.</p>
+{% endif %}
 
 <section class="panel">
   {% if users %}
@@ -17,8 +20,10 @@
         <td><span class="badge {{ 'active' if u.active else 'inactive' }}">{{ "active" if u.active else "inactive" }}</span></td>
         <td class="right">
           <div class="actions" style="justify-content:flex-end">
+            {% if u.id == current_user.id %}
+            <span class="muted">You</span>
+            {% elif manageable.get(u.id) %}
             <a class="btn small" href="{{ url_for('admin.user_edit', user_id=u.id) }}">Edit</a>
-            {% if u.id != current_user.id %}
             <form class="inline" method="post" action="{{ url_for('admin.user_toggle', user_id=u.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn small">{{ "Deactivate" if u.active else "Activate" }}</button>
@@ -27,7 +32,7 @@
                     data-delete-user="{{ u.id }}"
                     data-username="{{ u.username }}">Delete</button>
             {% else %}
-            <span class="muted">You</span>
+            <span class="muted">—</span>
             {% endif %}
           </div>
         </td>
@@ -42,7 +47,8 @@
 
 <section class="panel">
   <h2>Create staff account</h2>
-  <p class="muted">Teachers have the same full access as administrators.</p>
+  {% if current_user.role == "admin" %}
+  <p class="muted">Administrators can see and manage every account, including other administrators. Teachers manage student logins.</p>
   <form method="post" action="{{ url_for('admin.user_new') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="grid2">
@@ -58,6 +64,9 @@
     </div>
     <button class="btn primary" type="submit">Create account</button>
   </form>
+  {% else %}
+  <p class="muted">Only an administrator can create teacher or administrator accounts.</p>
+  {% endif %}
 </section>
 
 <section class="panel">

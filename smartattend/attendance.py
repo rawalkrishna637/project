@@ -12,6 +12,7 @@ from flask import (
     request,
     url_for,
 )
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 
 from .extensions import db
@@ -151,6 +152,184 @@ def my_attendance():
         total=len(rows),
         present=present,
         percent=round(100.0 * present / len(rows), 1) if rows else 0.0,
+    )
+
+
+@bp.post("/mine/bio")
+@roles_required("student")
+def my_bio():
+    user = get_current_user()
+    bio = request.form.get("bio", "").strip()
+    if len(bio.split()) > 50:
+        flash("Bio must be 50 words or fewer.", "error")
+    else:
+        user.bio = bio or None
+        db.session.commit()
+        flash("Bio updated.", "success")
+    return redirect(url_for("attendance.my_attendance"))
+
+
+@bp.get("/mine/calendar")
+@roles_required("student")
+def my_calendar():
+    """Read-only month view of the signed-in student's own attendance."""
+    user = get_current_user()
+    student = user.student
+    today = date.today()
+    month_raw = request.args.get("month", "").strip()
+    try:
+        year, month = (int(part) for part in month_raw.split("-", 1))
+        first = date(year, month, 1)
+    except (AttributeError, TypeError, ValueError):
+        first = today.replace(day=1)
+    last = date(
+        first.year, first.month, pycalendar.monthrange(first.year, first.month)[1]
+    )
+
+    weeks = []
+    totals = {"present": 0, "absent": 0, "pending": 0, "sessions": 0}
+    if student is not None:
+        sessions = AttendanceSession.query.filter(
+            AttendanceSession.classroom_id == student.classroom_id,
+            AttendanceSession.date >= first,
+            AttendanceSession.date <= last,
+        ).all()
+        session_ids = [sess.id for sess in sessions]
+        records = {}
+        if session_ids:
+            records = {
+                record.session_id: record
+                for record in AttendanceRecord.query.filter(
+                    AttendanceRecord.student_id == student.id,
+                    AttendanceRecord.session_id.in_(session_ids),
+                ).all()
+            }
+
+        by_day = {}
+        for sess in sessions:
+            entry = by_day.setdefault(
+                sess.date, {"sessions": 0, "present": 0, "absent": 0, "pending": 0, "slots": 0}
+            )
+            entry["sessions"] += 1
+            record = records.get(sess.id)
+            if record is None:
+                entry["pending"] += 1
+            elif record.status == "present":
+                entry["present"] += 1
+            else:
+                entry["absent"] += 1
+
+        slot_days = {
+            row[0]
+            for row in db.session.query(TimetableSlot.date)
+            .filter(
+                TimetableSlot.classroom_id == student.classroom_id,
+                TimetableSlot.date >= first,
+                TimetableSlot.date <= last,
+            )
+            .distinct()
+            .all()
+        }
+        for day in slot_days:
+            entry = by_day.setdefault(
+                day, {"sessions": 0, "present": 0, "absent": 0, "pending": 0, "slots": 0}
+            )
+            entry["slots"] += 1
+
+        for entry in by_day.values():
+            totals["present"] += entry["present"]
+            totals["absent"] += entry["absent"]
+            totals["pending"] += entry["pending"]
+            totals["sessions"] += entry["sessions"]
+
+        for week in pycalendar.Calendar(firstweekday=0).monthdatescalendar(
+            first.year, first.month
+        ):
+            row = []
+            for day in week:
+                data = by_day.get(day)
+                state = ""
+                if data:
+                    if data["sessions"]:
+                        if data["present"] and not data["absent"] and not data["pending"]:
+                            state = "present"
+                        elif data["absent"] and not data["present"] and not data["pending"]:
+                            state = "absent"
+                        else:
+                            state = "partial"
+                    else:
+                        state = "scheduled"
+                row.append(
+                    {
+                        "date": day,
+                        "data": data,
+                        "state": state,
+                        "in_month": day.month == first.month,
+                    }
+                )
+            weeks.append(row)
+
+    held = totals["present"] + totals["absent"]
+    return render_template(
+        "my_calendar.html",
+        student=student,
+        weeks=weeks,
+        totals=totals,
+        percent=round(100.0 * totals["present"] / held, 1) if held else 0.0,
+        month_label=first.strftime("%B %Y"),
+        prev_month=(first - timedelta(days=1)).strftime("%Y-%m"),
+        next_month=(last + timedelta(days=1)).strftime("%Y-%m"),
+        today=today,
+    )
+
+
+@bp.get("/mine/schedule")
+@roles_required("student")
+def my_schedule():
+    """Upcoming timetable slots for the signed-in student's class."""
+    user = get_current_user()
+    student = user.student
+    today = date.today()
+    rows = []
+    if student is not None:
+        now = datetime.now().time()
+        slots = (
+            TimetableSlot.query.filter(
+                TimetableSlot.classroom_id == student.classroom_id,
+                or_(
+                    TimetableSlot.date > today,
+                    and_(
+                        TimetableSlot.date == today,
+                        TimetableSlot.end_time >= now,
+                    ),
+                ),
+            )
+            .order_by(TimetableSlot.date, TimetableSlot.start_time)
+            .limit(30)
+            .all()
+        )
+        session_keys = {
+            (sess.subject_id, sess.date, sess.start_time): sess.status
+            for sess in AttendanceSession.query.filter(
+                AttendanceSession.classroom_id == student.classroom_id,
+                AttendanceSession.date >= today,
+            ).all()
+        }
+        for slot in slots:
+            rows.append(
+                {
+                    "slot": slot,
+                    "status": session_keys.get(
+                        (slot.subject_id, slot.date, slot.start_time)
+                    ),
+                    "is_today": slot.date == today,
+                }
+            )
+    return render_template(
+        "my_schedule.html",
+        student=student,
+        rows=rows,
+        today=today,
     )
 
 

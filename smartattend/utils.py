@@ -45,6 +45,17 @@ def roles_required(*roles):
     return decorator
 
 
+def can_manage_user(actor, target):
+    """Admin manages everyone; teachers manage student logins; students manage nobody."""
+    if actor is None or target is None:
+        return False
+    if actor.role == "admin":
+        return True
+    if actor.role == "teacher":
+        return target.role == "student"
+    return False
+
+
 def teacher_can_access_classroom(user, classroom_id):
     if user is None:
         return False

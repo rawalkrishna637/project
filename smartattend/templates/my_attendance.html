@@ -20,6 +20,22 @@
 </div>
 
 <section class="panel">
+  <div class="panelhead">
+    <h2>About me</h2>
+    <span class="muted">Up to 50 words</span>
+  </div>
+  <form method="post" action="{{ url_for('attendance.my_bio') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Bio
+      <textarea name="bio" id="bio-input" rows="4" maxlength="500"
+                placeholder="Tell teachers a little about yourself">{{ current_user.bio or "" }}</textarea>
+    </label>
+    <p class="form-note" id="bio-count" role="status"></p>
+    <button class="btn primary" type="submit">Save bio</button>
+  </form>
+</section>
+
+<section class="panel">
   <div class="panelhead"><h2>Subject summary</h2></div>
   {% if subjects %}
   <table>
@@ -71,4 +87,21 @@
   {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var input = document.getElementById("bio-input");
+    var count = document.getElementById("bio-count");
+    if (!input || !count) return;
+    var update = function () {
+      var words = input.value.trim().split(/\s+/).filter(Boolean).length;
+      count.textContent = words + " / 50 words";
+      count.classList.toggle("error", words > 50);
+    };
+    input.addEventListener("input", update);
+    update();
+  })();
+</script>
 {% endblock %}

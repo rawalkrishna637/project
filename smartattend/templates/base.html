@@ -68,9 +68,15 @@
 
   <nav class="side-nav">
     {% if current_user.is_student %}
-    <p class="nav-label">Attendance</p>
+    <p class="nav-label">My attendance</p>
     <a href="{{ url_for('attendance.my_attendance') }}" class="{{ 'active' if ep == 'attendance.my_attendance' }}">
       {{ icon('clock') }}<span>My attendance</span>
+    </a>
+    <a href="{{ url_for('attendance.my_calendar') }}" class="{{ 'active' if ep == 'attendance.my_calendar' }}">
+      {{ icon('calendar') }}<span>Attendance calendar</span>
+    </a>
+    <a href="{{ url_for('attendance.my_schedule') }}" class="{{ 'active' if ep == 'attendance.my_schedule' }}">
+      {{ icon('book') }}<span>Upcoming classes</span>
     </a>
     {% else %}
     <p class="nav-label">Overview</p>

@@ -117,7 +117,7 @@ def seed_command():
 
     click.echo("Seeded demo data:")
     click.echo("  admin / admin123          (administrator)")
-    click.echo("  teacher1 / teacher123     (teacher, full access)")
+    click.echo("  teacher1 / teacher123     (teacher, manages student logins)")
     click.echo("  1hk24cs001 / student123   (student login for Asha Rao, view-only)")
     click.echo("  Class CSE 5A–5F (10 demo students in 5A), subjects CS601, CS602 and BCS501")
     click.echo("  Date-wise timetable for the next 5 weekdays in CSE 5A:")

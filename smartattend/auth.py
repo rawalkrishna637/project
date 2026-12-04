@@ -64,9 +64,9 @@ def register():
             func.lower(User.username) == username.lower()
         ).first():
             errors.append(f"Username {username} is already taken.")
-        if security_code.lower() != current_app.config[
-            "TEACHER_REGISTRATION_CODE"
-        ].lower():
+        if security_code.lower() not in {
+            code.lower() for code in current_app.config["TEACHER_REGISTRATION_CODES"]
+        }:
             errors.append("The teacher registration code is incorrect.")
         if len(password) < 6:
             errors.append("Password must be at least 6 characters.")

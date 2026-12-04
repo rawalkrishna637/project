@@ -17,6 +17,7 @@ class User(db.Model):
     student_id = db.Column(
         db.Integer, db.ForeignKey("students.id"), unique=True, index=True
     )
+    bio = db.Column(db.String(500))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
 
     assignments = db.relationship(

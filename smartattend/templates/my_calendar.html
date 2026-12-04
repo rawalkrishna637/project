@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}My attendance calendar · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>My attendance calendar</h1>
+    {% if student %}
+    <p class="muted">{{ student.usn }} · {{ student.name }} · {{ student.classroom.name }}</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if not student %}
+<section class="panel">
+  <p class="empty">Your login is not linked to a student record yet. Ask a teacher to link it under User accounts.</p>
+</section>
+{% else %}
+<div class="cards">
+  <div class="card"><span class="num">{{ percent }}%</span><span class="label">This month</span></div>
+  <div class="card"><span class="num">{{ totals.present }}</span><span class="label">Present</span></div>
+  <div class="card"><span class="num">{{ totals.sessions }}</span><span class="label">Classes held</span></div>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>{{ month_label }}</h2>
+    <div class="actions">
+      <a class="btn small" href="{{ url_for('attendance.my_calendar', month=prev_month) }}">Previous</a>
+      <a class="btn small" href="{{ url_for('attendance.my_calendar') }}">This month</a>
+      <a class="btn small" href="{{ url_for('attendance.my_calendar', month=next_month) }}">Next</a>
+    </div>
+  </div>
+
+  <table class="calendar">
+    <thead>
+      <tr>
+        <th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for week in weeks %}
+      <tr>
+        {% for cell in week %}
+        <td class="cal-day {{ 'blank' if not cell.in_month }} {{ cell.state }} {{ 'today' if cell.date == today }}">
+          <span class="cal-num">{{ cell.date.day }}</span>
+          {% if cell.in_month and cell.data %}
+            {% if cell.data.sessions %}
+            <span class="cal-link">{{ cell.data.sessions }} class{{ '' if cell.data.sessions == 1 else 'es' }}</span>
+            <span class="cal-mark">{{ cell.data.present }}/{{ cell.data.sessions }}</span>
+            {% else %}
+            <span class="cal-link">{{ cell.data.slots }} scheduled</span>
+            {% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="cal-legend">
+    <span><i class="dot present"></i>Present</span>
+    <span><i class="dot absent"></i>Absent</span>
+    <span><i class="dot partial"></i>Partially marked or pending</span>
+    <span><i class="dot scheduled"></i>Class scheduled</span>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
