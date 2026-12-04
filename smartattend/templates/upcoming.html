@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Upcoming classes · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Upcoming classes</h1>
+    <p class="muted">Grouped by day, across the classes you can access. Select a day for its full timetable.</p>
+  </div>
+</div>
+
+<section class="panel" data-upcoming-root
+         data-day-url="{{ url_for('attendance.day_view', day_iso='__date__') }}">
+  <div class="panelhead"><h2>Next classes</h2></div>
+  {% if days %}
+  <div class="upcoming-groups">
+    {% for day in days %}
+    <section class="upcoming-group">
+      <button class="upcoming-day-head" type="button"
+              data-upcoming-day="{{ day.date.isoformat() }}"
+              aria-haspopup="dialog"
+              aria-label="Open timetable for {{ day.label }}">
+        <span class="upcoming-date">{{ day.label }}</span>
+        {% if day.is_today %}<span class="badge active">Today</span>{% endif %}
+        <span class="upcoming-count muted">{{ day.rows|length }} class{{ '' if day.rows|length == 1 else 'es' }}</span>
+        <span class="upcoming-chev" aria-hidden="true">&#8250;</span>
+      </button>
+      <div class="upcoming-rows">
+        {% for row in day.rows %}
+        <div class="upcoming-row">
+          <span class="upcoming-time">{{ row.slot.start_time.strftime("%H:%M") }}–{{ row.slot.end_time.strftime("%H:%M") }}</span>
+          <span class="upcoming-subject">
+            <strong>{{ row.slot.subject.code }}</strong>
+            <small>{{ row.slot.classroom.name }} · {{ row.slot.subject.name }}</small>
+          </span>
+          <span class="upcoming-status">
+            {% if row.status == "open" %}
+            <span class="badge open">in progress</span>
+            {% elif row.status == "closed" %}
+            <span class="badge closed">completed</span>
+            {% else %}
+            <span class="badge neutral">scheduled</span>
+            {% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  <p class="muted upcoming-hint">Select a day to see every period, including breaks and free periods.</p>
+  {% else %}
+  <p class="empty">No upcoming classes are scheduled yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block overlays %}
+<div class="modal-layer" id="upcoming-day-modal" hidden>
+  <div class="modal-scrim" data-upcoming-day-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="upcoming-day-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="upcoming-day-title">Timetable</h2>
+        <p class="muted" id="upcoming-day-sub" style="margin:4px 0 0"></p>
+      </div>
+      <button class="icon-btn" type="button" data-upcoming-day-close aria-label="Close">&#215;</button>
+    </div>
+    <div class="modal-body" id="upcoming-day-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/upcoming.js') }}"></script>
+{% endblock %}

@@ -21,7 +21,8 @@
   <div class="card"><span class="num">{{ totals.sessions }}</span><span class="label">Classes held</span></div>
 </div>
 
-<section class="panel">
+<section class="panel" data-student-day-root
+         data-day-url="{{ url_for('attendance.my_day', day_iso='__date__') }}">
   <div class="panelhead">
     <h2>{{ month_label }}</h2>
     <div class="actions">
@@ -41,7 +42,12 @@
       {% for week in weeks %}
       <tr>
         {% for cell in week %}
-        <td class="cal-day {{ 'blank' if not cell.in_month }} {{ cell.state }} {{ 'today' if cell.date == today }}">
+        <td class="cal-day {{ 'blank' if not cell.in_month }} {{ cell.state }} {{ 'today' if cell.date == today }} {{ 'clickable' if cell.in_month }}"
+            {% if cell.in_month %}
+            data-student-day="{{ cell.date.isoformat() }}"
+            role="button" tabindex="0"
+            aria-label="Open attendance for {{ cell.date.strftime('%d %b %Y') }}"
+            {% endif %}>
           <span class="cal-num">{{ cell.date.day }}</span>
           {% if cell.in_month and cell.data %}
             {% if cell.data.sessions %}
@@ -63,7 +69,16 @@
     <span><i class="dot absent"></i>Absent</span>
     <span><i class="dot partial"></i>Partially marked or pending</span>
     <span><i class="dot scheduled"></i>Class scheduled</span>
+    <span class="muted">Select any date to see that day's subjects and your attendance.</span>
   </div>
 </section>
 {% endif %}
+{% endblock %}
+
+{% block overlays %}
+{% include "_student_day_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/student_day.js') }}"></script>
 {% endblock %}

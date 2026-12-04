@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime
 
 from flask import (
     Blueprint,
@@ -19,6 +20,7 @@ from .models import (
     AttendanceSession,
     AuditLog,
     Classroom,
+    CorrectionRequest,
     FaceSample,
     Student,
     Subject,
@@ -499,6 +501,10 @@ def user_delete(user_id):
         return redirect(url_for("admin.users"))
 
     username = user.username
+    CorrectionRequest.query.filter_by(user_id=user.id).delete()
+    CorrectionRequest.query.filter_by(reviewed_by_id=user.id).update(
+        {"reviewed_by_id": None}
+    )
     AuditLog.query.filter_by(actor_id=user.id).update({"actor_id": None})
     AttendanceRecord.query.filter_by(marked_by_id=user.id).update(
         {"marked_by_id": None}
@@ -519,6 +525,147 @@ def user_delete(user_id):
     db.session.commit()
     flash(f"User {username} removed.", "success")
     return redirect(url_for("admin.users"))
+
+
+def _review_note():
+    return request.form.get("note", "").strip()[:300] or None
+
+
+@bp.get("/corrections")
+@roles_required("admin", "teacher")
+def corrections():
+    pending = (
+        CorrectionRequest.query.filter_by(status="pending")
+        .order_by(CorrectionRequest.created_at)
+        .all()
+    )
+    reviewed = (
+        CorrectionRequest.query.filter(CorrectionRequest.status != "pending")
+        .order_by(CorrectionRequest.reviewed_at.desc())
+        .limit(30)
+        .all()
+    )
+    return render_template("corrections.html", pending=pending, reviewed=reviewed)
+
+
+@bp.post("/corrections/<int:request_id>/approve")
+@roles_required("admin", "teacher")
+def correction_approve(request_id):
+    req = db.session.get(CorrectionRequest, request_id) or abort(404)
+    actor = get_current_user()
+    target = db.session.get(User, req.user_id)
+    if target is None or not can_manage_user(actor, target):
+        flash("You cannot review this request.", "error")
+        return redirect(url_for("admin.corrections"))
+    if req.status != "pending":
+        flash("This request has already been reviewed.", "info")
+        return redirect(url_for("admin.corrections"))
+
+    student = target.student
+    normalized = req.requested_value.strip()
+    old_value = None
+    error = None
+
+    if req.field == "name":
+        if not normalized:
+            error = "The requested name is empty."
+        else:
+            old_value = student.name if student else target.name
+            target.name = normalized
+            if student is not None:
+                student.name = normalized
+    elif req.field == "usn":
+        normalized = normalized.upper()
+        if student is None:
+            error = "This login is not linked to a student record."
+        elif Student.query.filter(
+            func.lower(Student.usn) == normalized.lower(), Student.id != student.id
+        ).first():
+            error = f"USN {normalized} is already used by another student."
+        else:
+            old_value = student.usn
+            student.usn = normalized
+    elif req.field == "username":
+        if User.query.filter(
+            func.lower(User.username) == normalized.lower(), User.id != target.id
+        ).first():
+            error = f"Username {normalized} is already taken."
+        else:
+            old_value = target.username
+            target.username = normalized
+    else:
+        error = "Unknown correction field."
+
+    if error:
+        db.session.rollback()
+        flash(f"Cannot approve request: {error}", "error")
+        return redirect(url_for("admin.corrections"))
+
+    req.status = "approved"
+    req.reviewed_by_id = actor.id
+    req.reviewed_at = datetime.now()
+    req.review_note = _review_note()
+    db.session.add(
+        AuditLog(
+            actor_id=actor.id,
+            action="correction.approve",
+            entity="user",
+            entity_id=target.id,
+            old_value=str(old_value)[:60],
+            new_value=normalized[:60],
+            reason=f"{req.field}: {req.reason or 'approved by staff'}",
+        )
+    )
+    CorrectionRequest.query.filter(
+        CorrectionRequest.user_id == target.id,
+        CorrectionRequest.field == req.field,
+        CorrectionRequest.status == "pending",
+        CorrectionRequest.id != req.id,
+    ).update(
+        {
+            "status": "rejected",
+            "reviewed_by_id": actor.id,
+            "reviewed_at": datetime.now(),
+            "review_note": "Superseded by an approved request.",
+        },
+        synchronize_session=False,
+    )
+    db.session.commit()
+    flash(f"{target.name} · {req.field} updated to {normalized}.", "success")
+    return redirect(url_for("admin.corrections"))
+
+
+@bp.post("/corrections/<int:request_id>/reject")
+@roles_required("admin", "teacher")
+def correction_reject(request_id):
+    req = db.session.get(CorrectionRequest, request_id) or abort(404)
+    actor = get_current_user()
+    target = db.session.get(User, req.user_id)
+    if target is None or not can_manage_user(actor, target):
+        flash("You cannot review this request.", "error")
+        return redirect(url_for("admin.corrections"))
+    if req.status != "pending":
+        flash("This request has already been reviewed.", "info")
+        return redirect(url_for("admin.corrections"))
+
+    req.status = "rejected"
+    req.reviewed_by_id = actor.id
+    req.reviewed_at = datetime.now()
+    req.review_note = _review_note()
+    db.session.add(
+        AuditLog(
+            actor_id=actor.id,
+            action="correction.reject",
+            entity="user",
+            entity_id=target.id,
+            old_value=req.current_value[:60],
+            new_value=req.requested_value[:60],
+            reason=f"{req.field}: {req.reason or 'rejected by staff'}",
+        )
+    )
+    db.session.commit()
+    flash(f"Request from {target.name} rejected.", "info")
+    return redirect(url_for("admin.corrections"))
 
 
 @bp.get("/audit")

@@ -12,7 +12,7 @@ from flask import (
     request,
     url_for,
 )
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 
 from .extensions import db
@@ -21,11 +21,13 @@ from .models import (
     AttendanceSession,
     AuditLog,
     Classroom,
+    CorrectionRequest,
     FaceSample,
     Student,
     Subject,
     TeacherClass,
     TimetableSlot,
+    User,
 )
 from .periods import BREAKS, PERIOD_ENDS, PERIODS
 from .utils import get_current_user, roles_required, teacher_can_access_classroom
@@ -89,6 +91,240 @@ def _day_row(classroom, subject, start_time, sess, end_time=None, slot_id=None):
         "present": present,
         "absent": absent,
     }
+
+
+CORRECTION_FIELDS = ("name", "usn", "username")
+
+
+def _student_day_rows(student, day):
+    """Per-class attendance for one student on one date."""
+    sessions = (
+        AttendanceSession.query.filter_by(
+            classroom_id=student.classroom_id, date=day
+        )
+        .order_by(AttendanceSession.start_time)
+        .all()
+    )
+    session_ids = [sess.id for sess in sessions]
+    records = {}
+    if session_ids:
+        records = {
+            record.session_id: record
+            for record in AttendanceRecord.query.filter(
+                AttendanceRecord.student_id == student.id,
+                AttendanceRecord.session_id.in_(session_ids),
+            ).all()
+        }
+
+    summary = {"present": 0, "absent": 0, "pending": 0, "scheduled": 0}
+    held = set()
+    rows = []
+    for sess in sessions:
+        record = records.get(sess.id)
+        status = record.status if record else "pending"
+        summary[status] += 1
+        held.add((sess.subject_id, sess.start_time))
+        start_label = sess.start_time.strftime("%H:%M")
+        rows.append(
+            {
+                "kind": "session",
+                "time": start_label,
+                "end": PERIOD_ENDS.get(start_label, ""),
+                "code": sess.subject.code,
+                "name": sess.subject.name,
+                "status": status,
+                "source": record.source if record else None,
+                "marked_at": record.marked_at.strftime("%H:%M:%S") if record else None,
+            }
+        )
+
+    slots = (
+        TimetableSlot.query.filter_by(
+            classroom_id=student.classroom_id, date=day
+        )
+        .order_by(TimetableSlot.start_time)
+        .all()
+    )
+    for slot in slots:
+        if (slot.subject_id, slot.start_time) in held:
+            continue
+        summary["scheduled"] += 1
+        rows.append(
+            {
+                "kind": "scheduled",
+                "time": slot.start_time.strftime("%H:%M"),
+                "end": slot.end_time.strftime("%H:%M"),
+                "code": slot.subject.code,
+                "name": slot.subject.name,
+                "status": "scheduled",
+                "source": None,
+                "marked_at": None,
+            }
+        )
+
+    rows.sort(key=lambda row: row["time"])
+    return rows, summary
+
+
+@bp.get("/mine/dashboard")
+@roles_required("student")
+def my_dashboard():
+    """Clean overview for the signed-in student."""
+    user = get_current_user()
+    student = user.student
+    today = date.today()
+    if student is None:
+        return render_template(
+            "student_dashboard.html",
+            student=None,
+            today=today,
+            totals={"present": 0, "absent": 0, "pending": 0},
+            percent=0.0,
+            subjects=[],
+            today_rows=[],
+            today_summary={},
+            next_class=None,
+            corrections=[],
+            pending_corrections=0,
+        )
+
+    sessions = AttendanceSession.query.filter_by(
+        classroom_id=student.classroom_id
+    ).all()
+    session_ids = [sess.id for sess in sessions]
+    records = {}
+    if session_ids:
+        records = {
+            record.session_id: record
+            for record in AttendanceRecord.query.filter(
+                AttendanceRecord.student_id == student.id,
+                AttendanceRecord.session_id.in_(session_ids),
+            ).all()
+        }
+
+    totals = {"present": 0, "absent": 0, "pending": 0}
+    subjects = {}
+    for sess in sessions:
+        record = records.get(sess.id)
+        status = record.status if record else "pending"
+        totals[status] = totals.get(status, 0) + 1
+        summary = subjects.setdefault(
+            sess.subject_id,
+            {"subject": sess.subject, "total": 0, "present": 0},
+        )
+        summary["total"] += 1
+        if status == "present":
+            summary["present"] += 1
+
+    subject_rows = sorted(subjects.values(), key=lambda item: item["subject"].code)
+    for summary in subject_rows:
+        summary["percent"] = (
+            round(100.0 * summary["present"] / summary["total"], 1)
+            if summary["total"]
+            else 0.0
+        )
+
+    held = totals["present"] + totals["absent"]
+    percent = round(100.0 * totals["present"] / held, 1) if held else 0.0
+
+    today_rows, today_summary = _student_day_rows(student, today)
+    now = datetime.now().time()
+    next_class = (
+        TimetableSlot.query.filter(
+            TimetableSlot.classroom_id == student.classroom_id,
+            or_(
+                TimetableSlot.date > today,
+                and_(TimetableSlot.date == today, TimetableSlot.end_time >= now),
+            ),
+        )
+        .order_by(TimetableSlot.date, TimetableSlot.start_time)
+        .first()
+    )
+
+    corrections = (
+        CorrectionRequest.query.filter_by(user_id=user.id)
+        .order_by(CorrectionRequest.created_at.desc())
+        .limit(6)
+        .all()
+    )
+    pending_corrections = CorrectionRequest.query.filter_by(
+        user_id=user.id, status="pending"
+    ).count()
+
+    return render_template(
+        "student_dashboard.html",
+        student=student,
+        today=today,
+        totals=totals,
+        percent=percent,
+        subjects=subject_rows,
+        today_rows=today_rows,
+        today_summary=today_summary,
+        next_class=next_class,
+        corrections=corrections,
+        pending_corrections=pending_corrections,
+    )
+
+
+@bp.post("/mine/corrections")
+@roles_required("student")
+def my_correction_new():
+    user = get_current_user()
+    student = user.student
+    if student is None:
+        flash("Your login is not linked to a student record yet.", "error")
+        return redirect(url_for("attendance.my_dashboard"))
+
+    field = request.form.get("field", "").strip()
+    value = request.form.get("requested_value", "").strip()
+    reason = request.form.get("reason", "").strip()
+
+    if field not in CORRECTION_FIELDS:
+        flash("Choose name, USN or username to correct.", "error")
+    elif not value:
+        flash("Enter the corrected value.", "error")
+    elif len(value) > 120:
+        flash("Keep the corrected value under 120 characters.", "error")
+    else:
+        if field == "usn":
+            value = value.upper()
+        current = {
+            "name": student.name,
+            "usn": student.usn,
+            "username": user.username,
+        }[field]
+        error = None
+        if value == current:
+            error = f"Your {field} is already set to that value."
+        elif field == "usn" and Student.query.filter(
+            func.lower(Student.usn) == value.lower(), Student.id != student.id
+        ).first():
+            error = f"USN {value} is already used by another student."
+        elif field == "username" and User.query.filter(
+            func.lower(User.username) == value.lower(), User.id != user.id
+        ).first():
+            error = f"Username {value} is already taken."
+        elif CorrectionRequest.query.filter_by(
+            user_id=user.id, field=field, status="pending"
+        ).first():
+            error = f"You already have a pending {field} correction request."
+
+        if error:
+            flash(error, "error")
+        else:
+            db.session.add(
+                CorrectionRequest(
+                    user_id=user.id,
+                    field=field,
+                    current_value=current,
+                    requested_value=value,
+                    reason=reason or None,
+                )
+            )
+            db.session.commit()
+            flash("Correction request sent for review.", "success")
+
+    return redirect(url_for("attendance.my_dashboard") + "#profile")
 
 
 @bp.get("/mine")
@@ -290,7 +526,7 @@ def my_schedule():
     user = get_current_user()
     student = user.student
     today = date.today()
-    rows = []
+    days = []
     if student is not None:
         now = datetime.now().time()
         slots = (
@@ -316,7 +552,16 @@ def my_schedule():
             ).all()
         }
         for slot in slots:
-            rows.append(
+            if not days or days[-1]["date"] != slot.date:
+                days.append(
+                    {
+                        "date": slot.date,
+                        "label": slot.date.strftime("%a, %d %b %Y"),
+                        "is_today": slot.date == today,
+                        "rows": [],
+                    }
+                )
+            days[-1]["rows"].append(
                 {
                     "slot": slot,
                     "status": session_keys.get(
@@ -328,9 +573,84 @@ def my_schedule():
     return render_template(
         "my_schedule.html",
         student=student,
-        rows=rows,
+        days=days,
         today=today,
     )
+
+
+@bp.get("/mine/day/<day_iso>")
+@roles_required("student")
+def my_day(day_iso):
+    """One day of the signed-in student's classes and attendance."""
+    try:
+        day = date.fromisoformat(day_iso)
+    except ValueError:
+        return jsonify(ok=False, message="Invalid date."), 400
+
+    user = get_current_user()
+    student = user.student
+    rows = []
+    summary = {"present": 0, "absent": 0, "pending": 0, "scheduled": 0}
+    if student is not None:
+        rows, summary = _student_day_rows(student, day)
+
+    return jsonify(
+        ok=True,
+        date=day.isoformat(),
+        weekday=WEEKDAYS[day.weekday()],
+        label=day.strftime("%a, %d %b %Y"),
+        classes=rows,
+        summary=summary,
+    )
+
+
+@bp.get("/upcoming")
+@roles_required("admin", "teacher")
+def upcoming():
+    """Timetable slots grouped by day."""
+    today = date.today()
+    now = datetime.now().time()
+    slots = (
+        TimetableSlot.query.filter(
+            or_(
+                TimetableSlot.date > today,
+                and_(TimetableSlot.date == today, TimetableSlot.end_time >= now),
+            )
+        )
+        .order_by(
+            TimetableSlot.date, TimetableSlot.start_time, TimetableSlot.classroom_id
+        )
+        .limit(60)
+        .all()
+    )
+    session_status = {
+        (sess.classroom_id, sess.subject_id, sess.date, sess.start_time): sess.status
+        for sess in AttendanceSession.query.filter(
+            AttendanceSession.date >= today
+        ).all()
+    }
+
+    days = []
+    for slot in slots:
+        if not days or days[-1]["date"] != slot.date:
+            days.append(
+                {
+                    "date": slot.date,
+                    "label": slot.date.strftime("%a, %d %b %Y"),
+                    "is_today": slot.date == today,
+                    "rows": [],
+                }
+            )
+        days[-1]["rows"].append(
+            {
+                "slot": slot,
+                "status": session_status.get(
+                    (slot.classroom_id, slot.subject_id, slot.date, slot.start_time)
+                ),
+            }
+        )
+
+    return render_template("upcoming.html", days=days, today=today)
 
 
 @bp.get("")

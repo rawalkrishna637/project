@@ -36,22 +36,23 @@
 </section>
 
 <section class="panel">
-  <div class="panelhead"><h2>Subject summary</h2></div>
+  <div class="panelhead"><h2>Subject-wise attendance</h2></div>
   {% if subjects %}
-  <table>
-    <thead><tr><th>Code</th><th>Subject</th><th>Sessions</th><th>Present</th><th>Percentage</th></tr></thead>
-    <tbody>
-      {% for row in subjects %}
-      <tr>
-        <td>{{ row.subject.code }}</td>
-        <td>{{ row.subject.name }}</td>
-        <td>{{ row.total }}</td>
-        <td>{{ row.present }}</td>
-        <td>{{ row.percent }}%</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="subject-grid">
+    {% for row in subjects %}
+    <article class="subject-card">
+      <div class="subject-card-top">
+        <span class="subject-code">{{ row.subject.code }}</span>
+        <span class="badge {{ 'present' if row.percent >= 75 else ('warn' if row.percent >= 50 else 'absent') }}">{{ row.percent }}%</span>
+      </div>
+      <h3>{{ row.subject.name }}</h3>
+      <div class="subject-bar" role="img" aria-label="{{ row.subject.code }} attendance {{ row.percent }} percent">
+        <span style="width: {{ row.percent }}%"></span>
+      </div>
+      <p class="muted">{{ row.present }} of {{ row.total }} classes attended</p>
+    </article>
+    {% endfor %}
+  </div>
   {% else %}
   <p class="empty">No attendance sessions have been held for your class yet.</p>
   {% endif %}

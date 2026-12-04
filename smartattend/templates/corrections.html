@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Correction requests · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Correction requests</h1>
+  <p class="muted">Students ask for fixes to their name, USN or username. Approving applies the change immediately.</p>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Waiting for review</h2>
+    <span class="muted">{{ pending|length }} request{{ '' if pending|length == 1 else 's' }}</span>
+  </div>
+  {% if pending %}
+  <div class="correction-queue">
+    {% for req in pending %}
+    <article class="correction-card">
+      <div class="correction-card-head">
+        <div>
+          <strong>{{ req.user.student.usn if req.user.student else req.user.username }}</strong>
+          <span class="muted">· {{ req.user.name }}</span>
+        </div>
+        <span class="badge pending">pending</span>
+      </div>
+      <dl class="correction-detail">
+        <div><dt>Field</dt><dd>{{ req.field|title }}</dd></div>
+        <div><dt>Current</dt><dd>{{ req.current_value }}</dd></div>
+        <div><dt>Requested</dt><dd><strong>{{ req.requested_value }}</strong></dd></div>
+        <div><dt>Reason</dt><dd>{{ req.reason or "—" }}</dd></div>
+        <div><dt>Requested at</dt><dd>{{ req.created_at.strftime("%d %b %Y %H:%M") }}</dd></div>
+      </dl>
+      <form class="decision-form" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="note" maxlength="300" placeholder="Optional note for the student">
+        <button class="btn small primary" type="submit"
+                formaction="{{ url_for('admin.correction_approve', request_id=req.id) }}">Approve</button>
+        <button class="btn small danger" type="submit"
+                formaction="{{ url_for('admin.correction_reject', request_id=req.id) }}">Reject</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No correction requests waiting.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panelhead"><h2>Recent decisions</h2></div>
+  {% if reviewed %}
+  <table>
+    <thead><tr><th>Student</th><th>Field</th><th>Change</th><th>Status</th><th>Reviewed by</th><th>When</th><th>Note</th></tr></thead>
+    <tbody>
+      {% for req in reviewed %}
+      <tr>
+        <td>{{ req.user.student.usn if req.user and req.user.student else (req.user.username if req.user else "—") }} · {{ req.user.name if req.user else "—" }}</td>
+        <td>{{ req.field|title }}</td>
+        <td>{{ req.current_value }} → {{ req.requested_value }}</td>
+        <td><span class="badge {{ req.status }}">{{ req.status }}</span></td>
+        <td>{{ req.reviewed_by.name if req.reviewed_by else "—" }}</td>
+        <td>{{ req.reviewed_at.strftime("%d %b %Y %H:%M") if req.reviewed_at else "—" }}</td>
+        <td>{{ req.review_note or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No decisions yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

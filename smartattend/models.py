@@ -182,6 +182,27 @@ class AttendanceRecord(db.Model):
     marked_by = db.relationship("User")
 
 
+class CorrectionRequest(db.Model):
+    __tablename__ = "correction_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id"), nullable=False, index=True
+    )
+    field = db.Column(db.String(20), nullable=False)
+    current_value = db.Column(db.String(120), nullable=False)
+    requested_value = db.Column(db.String(120), nullable=False)
+    reason = db.Column(db.String(300))
+    status = db.Column(db.String(10), nullable=False, default="pending", index=True)
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    review_note = db.Column(db.String(300))
+    reviewed_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+
+
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"
 

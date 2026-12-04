@@ -26,10 +26,11 @@
   {%- elif name == 'forward' -%}<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>
   {%- elif name == 'scan' -%}<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 12h8"/>
   {%- elif name == 'book' -%}<path d="M12 6.5C10.6 5.1 8.6 4.5 6 4.5H4v14h2c2.6 0 4.6.6 6 2 1.4-1.4 3.4-2 6-2h2v-14h-2c-2.6 0-4.6.6-6 2z"/><path d="M12 6.5v14"/>
+  {%- elif name == 'edit' -%}<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/>
   {%- endif -%}
 </svg>
 {%- endmacro %}
-<body class="{% if not current_user %}auth-mode{% endif %}" data-endpoint="{{ request.endpoint or '' }}">
+<body class="{% if not current_user %}auth-mode{% elif current_user.is_student %}student-mode{% endif %}" data-endpoint="{{ request.endpoint or '' }}">
 {% if current_user %}
 {% set ep = request.endpoint or '' %}
 <header class="topbar">
@@ -68,6 +69,11 @@
 
   <nav class="side-nav">
     {% if current_user.is_student %}
+    <p class="nav-label">Overview</p>
+    <a href="{{ url_for('attendance.my_dashboard') }}" class="{{ 'active' if ep == 'attendance.my_dashboard' }}">
+      {{ icon('grid') }}<span>Dashboard</span>
+    </a>
+
     <p class="nav-label">My attendance</p>
     <a href="{{ url_for('attendance.my_attendance') }}" class="{{ 'active' if ep == 'attendance.my_attendance' }}">
       {{ icon('clock') }}<span>My attendance</span>
@@ -91,6 +97,9 @@
     <a href="{{ url_for('attendance.calendar_view') }}" class="{{ 'active' if ep == 'attendance.calendar_view' }}">
       {{ icon('calendar') }}<span>Attendance calendar</span>
     </a>
+    <a href="{{ url_for('attendance.upcoming') }}" class="{{ 'active' if ep == 'attendance.upcoming' }}">
+      {{ icon('clock') }}<span>Upcoming classes</span>
+    </a>
     <a href="{{ url_for('classroom.index') }}" class="{{ 'active' if ep in ['classroom.index', 'classroom.detail'] }}">
       {{ icon('book') }}<span>Classroom</span>
     </a>
@@ -107,6 +116,9 @@
     </a>
     <a href="{{ url_for('admin.users') }}" class="{{ 'active' if ep == 'admin.users' }}">
       {{ icon('shield') }}<span>User accounts</span>
+    </a>
+    <a href="{{ url_for('admin.corrections') }}" class="{{ 'active' if ep == 'admin.corrections' }}">
+      {{ icon('edit') }}<span>Correction requests</span>
     </a>
     <a href="{{ url_for('admin.audit') }}" class="{{ 'active' if ep == 'admin.audit' }}">
       {{ icon('history') }}<span>Audit history</span>

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead student-hero">
+  <div>
+    <p class="eyebrow">Student dashboard</p>
+    <h1>Welcome back, {{ current_user.name.split(' ')[0] }}</h1>
+    {% if student %}
+    <p class="muted">{{ student.usn }} · {{ student.classroom.name }}</p>
+    {% endif %}
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('attendance.my_calendar') }}">Attendance calendar</a>
+    <a class="btn primary" href="{{ url_for('attendance.my_schedule') }}">Upcoming classes</a>
+  </div>
+</div>
+
+{% if not student %}
+<section class="panel">
+  <p class="empty">Your login is not linked to a student record yet. Ask a teacher to link it under User accounts.</p>
+</section>
+{% else %}
+<div class="cards">
+  <div class="card"><span class="num">{{ '%.1f'|format(percent) }}%</span><span class="label">Overall attendance</span></div>
+  <div class="card"><span class="num">{{ totals.present }}</span><span class="label">Classes present</span></div>
+  <div class="card"><span class="num">{{ totals.absent }}</span><span class="label">Classes absent</span></div>
+  <div class="card"><span class="num">{{ totals.pending }}</span><span class="label">Awaiting marking</span></div>
+</div>
+
+<section class="panel">
+  <div class="panelhead"><h2>Next class</h2></div>
+  {% if next_class %}
+  <div class="next-class">
+    <span class="next-time">{{ next_class.start_time.strftime("%H:%M") }}–{{ next_class.end_time.strftime("%H:%M") }}</span>
+    <span class="next-subject">
+      <strong>{{ next_class.subject.code }} · {{ next_class.subject.name }}</strong>
+      <small>{{ next_class.classroom.name }}</small>
+    </span>
+    <span class="next-day">{{ next_class.date.strftime("%a, %d %b %Y") }}</span>
+  </div>
+  {% else %}
+  <p class="empty">No upcoming classes are scheduled for your class yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Today's classes</h2>
+    <span class="muted">{{ today.strftime("%a, %d %b %Y") }}</span>
+  </div>
+  {% if today_rows %}
+  <div class="day-summary">
+    {% if today_summary.present %}<span class="badge present">{{ today_summary.present }} present</span>{% endif %}
+    {% if today_summary.absent %}<span class="badge absent">{{ today_summary.absent }} absent</span>{% endif %}
+    {% if today_summary.pending %}<span class="badge pending">{{ today_summary.pending }} pending</span>{% endif %}
+    {% if today_summary.scheduled %}<span class="badge neutral">{{ today_summary.scheduled }} scheduled</span>{% endif %}
+  </div>
+  {% for row in today_rows %}
+  <div class="day-class-row {{ 'is-absent' if row.status == 'absent' }}">
+    <span class="day-class-time">{{ row.time }}{% if row.end %}–{{ row.end }}{% endif %}</span>
+    <span class="day-class-main">
+      <strong>{{ row.code }}</strong>
+      <small>{{ row.name }}</small>
+    </span>
+    <span class="day-class-status">
+      {% if row.status == "present" %}
+      <span class="badge present">present</span>
+      {% elif row.status == "absent" %}
+      <span class="badge absent">absent</span>
+      {% elif row.status == "pending" %}
+      <span class="badge pending">pending</span>
+      {% else %}
+      <span class="badge neutral">scheduled</span>
+      {% endif %}
+    </span>
+  </div>
+  {% endfor %}
+  {% else %}
+  <p class="empty">No classes scheduled today. Check <a href="{{ url_for('attendance.my_schedule') }}">upcoming classes</a>.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panelhead"><h2>Subject-wise attendance</h2></div>
+  {% if subjects %}
+  <div class="subject-grid">
+    {% for row in subjects %}
+    <article class="subject-card">
+      <div class="subject-card-top">
+        <span class="subject-code">{{ row.subject.code }}</span>
+        <span class="badge {{ 'present' if row.percent >= 75 else ('warn' if row.percent >= 50 else 'absent') }}">{{ '%.1f'|format(row.percent) }}%</span>
+      </div>
+      <h3>{{ row.subject.name }}</h3>
+      <div class="subject-bar" role="img" aria-label="{{ row.subject.code }} attendance {{ row.percent }} percent">
+        <span style="width: {{ row.percent }}%"></span>
+      </div>
+      <p class="muted">{{ row.present }} of {{ row.total }} classes attended</p>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No attendance sessions have been held for your class yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="profile">
+  <div class="panelhead">
+    <h2>My profile</h2>
+    <span class="muted">{{ pending_corrections }} pending request{{ '' if pending_corrections == 1 else 's' }}</span>
+  </div>
+  <dl class="profile-list">
+    <div><dt>Name</dt><dd>{{ student.name }}</dd></div>
+    <div><dt>USN</dt><dd>{{ student.usn }}</dd></div>
+    <div><dt>Username</dt><dd>{{ current_user.username }}</dd></div>
+    <div><dt>Class</dt><dd>{{ student.classroom.name }}</dd></div>
+  </dl>
+
+  <form class="correction-form" method="post" action="{{ url_for('attendance.my_correction_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>What needs correcting?
+      <select name="field" required>
+        <option value="name">Name</option>
+        <option value="usn">USN</option>
+        <option value="username">Username</option>
+      </select>
+    </label>
+    <label>Correct value
+      <input name="requested_value" required maxlength="120" placeholder="Type the correct value">
+    </label>
+    <label>Reason (optional)
+      <input name="reason" maxlength="300" placeholder="For example: spelling mistake on my ID card">
+    </label>
+    <button class="btn primary" type="submit">Request a correction</button>
+    <p class="form-note">A teacher or administrator reviews every request. Username changes affect sign-in; USN changes update your student record.</p>
+  </form>
+
+  {% if corrections %}
+  <ul class="correction-list">
+    {% for req in corrections %}
+    <li>
+      <span class="badge {{ req.status }}">{{ req.status }}</span>
+      <strong>{{ req.field|title }}</strong>
+      <span class="muted">{{ req.current_value }} → {{ req.requested_value }}</span>
+      <small class="muted">
+        {{ req.created_at.strftime("%d %b %Y %H:%M") }}{% if req.review_note %} · {{ req.review_note }}{% endif %}
+      </small>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

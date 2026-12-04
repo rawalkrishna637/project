@@ -25,7 +25,7 @@ def dashboard():
     today = date.today()
 
     if user.is_student:
-        return redirect(url_for("attendance.my_attendance"))
+        return redirect(url_for("attendance.my_dashboard"))
 
     if user.is_admin:
         stats = {

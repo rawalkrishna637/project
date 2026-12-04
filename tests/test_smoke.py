@@ -5,6 +5,8 @@ from smartattend.models import (
     AttendanceRecord,
     AttendanceSession,
     AuditLog,
+    Classroom,
+    CorrectionRequest,
     Student,
     Subject,
     TimetableSlot,
@@ -788,3 +790,376 @@ def test_student_portal_calendar_schedule_and_bio(client, app):
 
     assert client.post("/sessions/timetable/add", data={}).status_code == 403
     assert client.get("/admin/students").status_code == 403
+
+
+def test_student_day_popup_shows_present_absent_pending_scheduled(client, app):
+    today = date.today()
+    ids = app.config["TEST_IDS"]
+    with app.app_context():
+        extra_subjects = [
+            Subject(code="CS602", name="Operating Systems"),
+            Subject(code="CS603", name="Networks"),
+            Subject(code="CS604", name="Compilers"),
+        ]
+        db.session.add_all(extra_subjects)
+        db.session.flush()
+        sessions = [
+            AttendanceSession(
+                classroom_id=ids["classroom"],
+                subject_id=ids["subject"],
+                date=today,
+                start_time=time(9, 0),
+            ),
+            AttendanceSession(
+                classroom_id=ids["classroom"],
+                subject_id=extra_subjects[0].id,
+                date=today,
+                start_time=time(10, 0),
+            ),
+            AttendanceSession(
+                classroom_id=ids["classroom"],
+                subject_id=extra_subjects[1].id,
+                date=today,
+                start_time=time(11, 0),
+            ),
+        ]
+        db.session.add_all(sessions)
+        db.session.flush()
+        db.session.add_all(
+            [
+                AttendanceRecord(
+                    session_id=sessions[0].id,
+                    student_id=ids["students"][0],
+                    status="present",
+                    source="face",
+                ),
+                AttendanceRecord(
+                    session_id=sessions[1].id,
+                    student_id=ids["students"][0],
+                    status="absent",
+                    source="auto",
+                ),
+                TimetableSlot(
+                    classroom_id=ids["classroom"],
+                    subject_id=extra_subjects[2].id,
+                    date=today,
+                    start_time=time(13, 50),
+                    end_time=time(14, 40),
+                ),
+            ]
+        )
+        db.session.commit()
+
+    login(client, "1hk24cs001", "student123")
+    body = client.get(f"/sessions/mine/day/{today.isoformat()}").get_json()
+    assert body["ok"] is True
+    statuses = [row["status"] for row in body["classes"]]
+    assert statuses == ["present", "absent", "pending", "scheduled"]
+    assert body["summary"] == {
+        "present": 1,
+        "absent": 1,
+        "pending": 1,
+        "scheduled": 1,
+    }
+    absent_row = body["classes"][1]
+    assert absent_row["status"] == "absent"
+    assert absent_row["code"] == "CS602"
+
+
+def test_staff_upcoming_grouped_by_day(admin_client, app):
+    tomorrow = date.today() + timedelta(days=1)
+    ids = app.config["TEST_IDS"]
+    with app.app_context():
+        other_class = Classroom(name="CSE 6B")
+        other_subject = Subject(code="CS999", name="Elective")
+        db.session.add_all([other_class, other_subject])
+        db.session.flush()
+        db.session.add_all(
+            [
+                TimetableSlot(
+                    classroom_id=ids["classroom"],
+                    subject_id=ids["subject"],
+                    date=tomorrow,
+                    start_time=time(9, 0),
+                    end_time=time(9, 50),
+                ),
+                TimetableSlot(
+                    classroom_id=other_class.id,
+                    subject_id=other_subject.id,
+                    date=tomorrow,
+                    start_time=time(9, 0),
+                    end_time=time(9, 50),
+                ),
+            ]
+        )
+        db.session.commit()
+
+    admin_page = admin_client.get("/sessions/upcoming")
+    assert admin_page.status_code == 200
+    assert b"CS601" in admin_page.data
+    assert b"CS999" in admin_page.data
+    assert tomorrow.strftime("%a, %d %b %Y").encode() in admin_page.data
+
+    teacher_client = app.test_client()
+    login(teacher_client, "teacher1", "teacher123")
+    teacher_page = teacher_client.get("/sessions/upcoming")
+    assert teacher_page.status_code == 200
+    assert b"CS601" in teacher_page.data
+    assert b"CS999" in teacher_page.data
+
+
+def test_student_dashboard_overview_and_redirect(client, app):
+    ids = app.config["TEST_IDS"]
+    tomorrow = date.today() + timedelta(days=1)
+    with app.app_context():
+        sess = AttendanceSession(
+            classroom_id=ids["classroom"],
+            subject_id=ids["subject"],
+            date=date.today(),
+            start_time=time(8, 0),
+            status="closed",
+        )
+        db.session.add(sess)
+        db.session.flush()
+        db.session.add(
+            AttendanceRecord(
+                session_id=sess.id,
+                student_id=ids["students"][0],
+                status="present",
+                source="face",
+            )
+        )
+        db.session.add(
+            TimetableSlot(
+                classroom_id=ids["classroom"],
+                subject_id=ids["subject"],
+                date=tomorrow,
+                start_time=time(9, 0),
+                end_time=time(9, 50),
+            )
+        )
+        db.session.commit()
+
+    login(client, "1hk24cs001", "student123")
+    response = client.get("/sessions/mine/dashboard")
+    assert response.status_code == 200
+    assert b"Student dashboard" in response.data
+    assert b"Welcome back, Asha" in response.data
+    assert b"100.0%" in response.data
+    assert b"Next class" in response.data
+    assert b"CS601" in response.data
+
+    redirect = client.get("/")
+    assert redirect.status_code == 302
+    assert redirect.headers["Location"].endswith("/sessions/mine/dashboard")
+
+
+def test_student_correction_request_validation(client, app):
+    login(client, "1hk24cs001", "student123")
+    page = client.get("/sessions/mine/dashboard")
+    assert b"Request a correction" in page.data
+
+    response = client.post(
+        "/sessions/mine/corrections",
+        data={
+            "field": "name",
+            "requested_value": "Asha R. Rao",
+            "reason": "Spelling on ID card",
+        },
+        follow_redirects=True,
+    )
+    assert b"Correction request sent" in response.data
+    with app.app_context():
+        req = CorrectionRequest.query.one()
+        assert req.field == "name"
+        assert req.current_value == "Asha Rao"
+        assert req.requested_value == "Asha R. Rao"
+        assert req.status == "pending"
+
+    duplicate = client.post(
+        "/sessions/mine/corrections",
+        data={"field": "name", "requested_value": "Asha R. Rao"},
+        follow_redirects=True,
+    )
+    assert b"already have a pending name correction request" in duplicate.data
+
+    same = client.post(
+        "/sessions/mine/corrections",
+        data={"field": "usn", "requested_value": "1hk24cs001"},
+        follow_redirects=True,
+    )
+    assert b"already set to that value" in same.data
+
+    invalid = client.post(
+        "/sessions/mine/corrections",
+        data={"field": "class", "requested_value": "CSE 6B"},
+        follow_redirects=True,
+    )
+    assert b"Choose name, USN or username" in invalid.data
+
+    with app.app_context():
+        assert CorrectionRequest.query.count() == 1
+
+
+def test_admin_approves_name_then_username_correction(admin_client, app):
+    ids = app.config["TEST_IDS"]
+    student_client = app.test_client()
+    login(student_client, "1hk24cs001", "student123")
+
+    student_client.post(
+        "/sessions/mine/corrections",
+        data={
+            "field": "name",
+            "requested_value": "Asha R. Rao",
+            "reason": "ID card spelling",
+        },
+    )
+    with app.app_context():
+        req_id = CorrectionRequest.query.one().id
+
+    page = admin_client.get("/admin/corrections")
+    assert page.status_code == 200
+    assert b"Correction requests" in page.data
+    assert b"Asha R. Rao" in page.data
+
+    response = admin_client.post(
+        f"/admin/corrections/{req_id}/approve",
+        data={"note": "Checked ID card"},
+        follow_redirects=True,
+    )
+    assert b"updated to Asha R. Rao" in response.data
+
+    with app.app_context():
+        student = db.session.get(Student, ids["students"][0])
+        user = db.session.get(User, ids["student_user"])
+        req = db.session.get(CorrectionRequest, req_id)
+        assert student.name == "Asha R. Rao"
+        assert user.name == "Asha R. Rao"
+        assert req.status == "approved"
+        assert req.review_note == "Checked ID card"
+        assert AuditLog.query.filter_by(action="correction.approve").count() == 1
+
+    student_client.post(
+        "/sessions/mine/corrections",
+        data={"field": "username", "requested_value": "asha.rao"},
+    )
+    with app.app_context():
+        req_id = CorrectionRequest.query.filter_by(
+            field="username", status="pending"
+        ).one().id
+
+    response = admin_client.post(
+        f"/admin/corrections/{req_id}/approve", data={}, follow_redirects=True
+    )
+    assert b"updated to asha.rao" in response.data
+    with app.app_context():
+        assert db.session.get(User, ids["student_user"]).username == "asha.rao"
+
+    fresh = app.test_client()
+    assert b"Student dashboard" in login(fresh, "asha.rao", "student123").data
+
+
+def test_admin_rejects_correction_request(admin_client, app):
+    ids = app.config["TEST_IDS"]
+    with app.app_context():
+        req = CorrectionRequest(
+            user_id=ids["student_user"],
+            field="usn",
+            current_value="1HK24CS001",
+            requested_value="1HK24CS999",
+            reason="Typo",
+        )
+        db.session.add(req)
+        db.session.commit()
+        req_id = req.id
+
+    response = admin_client.post(
+        f"/admin/corrections/{req_id}/reject",
+        data={"note": "ID card shows 1HK24CS001"},
+        follow_redirects=True,
+    )
+    assert b"rejected" in response.data.lower()
+    with app.app_context():
+        req = db.session.get(CorrectionRequest, req_id)
+        assert req.status == "rejected"
+        assert req.review_note == "ID card shows 1HK24CS001"
+        assert db.session.get(Student, ids["students"][0]).usn == "1HK24CS001"
+
+
+def test_teacher_reviews_student_usn_correction(teacher_client, app):
+    ids = app.config["TEST_IDS"]
+    student_client = app.test_client()
+    login(student_client, "1hk24cs001", "student123")
+    student_client.post(
+        "/sessions/mine/corrections",
+        data={"field": "usn", "requested_value": "1hk24cs011"},
+    )
+    with app.app_context():
+        req_id = CorrectionRequest.query.one().id
+
+    page = teacher_client.get("/admin/corrections")
+    assert page.status_code == 200
+    assert b"1HK24CS011" in page.data
+
+    response = teacher_client.post(
+        f"/admin/corrections/{req_id}/approve", data={}, follow_redirects=True
+    )
+    assert b"updated to 1HK24CS011" in response.data
+    with app.app_context():
+        assert db.session.get(Student, ids["students"][0]).usn == "1HK24CS011"
+
+    assert student_client.get("/admin/corrections").status_code == 403
+    assert (
+        student_client.post(
+            f"/admin/corrections/{req_id}/approve", data={}
+        ).status_code
+        == 403
+    )
+
+
+def test_correction_approval_blocks_conflicting_usn(admin_client, app):
+    ids = app.config["TEST_IDS"]
+    with app.app_context():
+        req = CorrectionRequest(
+            user_id=ids["student_user"],
+            field="usn",
+            current_value="1HK24CS001",
+            requested_value="1HK24CS099",
+        )
+        db.session.add(req)
+        db.session.add(
+            Student(usn="1HK24CS099", name="Other Student", classroom_id=ids["classroom"])
+        )
+        db.session.commit()
+        req_id = req.id
+
+    response = admin_client.post(
+        f"/admin/corrections/{req_id}/approve", data={}, follow_redirects=True
+    )
+    assert b"already used by another student" in response.data
+    with app.app_context():
+        assert db.session.get(CorrectionRequest, req_id).status == "pending"
+        assert db.session.get(Student, ids["students"][0]).usn == "1HK24CS001"
+
+
+def test_deleting_student_login_removes_its_corrections(admin_client, app):
+    ids = app.config["TEST_IDS"]
+    with app.app_context():
+        db.session.add(
+            CorrectionRequest(
+                user_id=ids["student_user"],
+                field="name",
+                current_value="Asha Rao",
+                requested_value="Asha",
+            )
+        )
+        db.session.commit()
+
+    admin_client.post(
+        f"/admin/users/{ids['student_user']}/delete",
+        data={"confirm": "remove"},
+        follow_redirects=True,
+    )
+    with app.app_context():
+        assert db.session.get(User, ids["student_user"]) is None
+        assert CorrectionRequest.query.count() == 0
