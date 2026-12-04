@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}User accounts · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>User accounts</h1></div>
+
+<section class="panel">
+  {% if users %}
+  <table>
+    <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Linked student</th><th>Status</th><th class="right">Actions</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.name }}</td>
+        <td>{{ u.username }}</td>
+        <td><span class="badge neutral">{{ u.role }}</span></td>
+        <td>{{ u.student.usn if u.student else "—" }}</td>
+        <td><span class="badge {{ 'active' if u.active else 'inactive' }}">{{ "active" if u.active else "inactive" }}</span></td>
+        <td class="right">
+          <div class="actions" style="justify-content:flex-end">
+            <a class="btn small" href="{{ url_for('admin.user_edit', user_id=u.id) }}">Edit</a>
+            {% if u.id != current_user.id %}
+            <form class="inline" method="post" action="{{ url_for('admin.user_toggle', user_id=u.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small">{{ "Deactivate" if u.active else "Activate" }}</button>
+            </form>
+            <button class="btn small danger" type="button"
+                    data-delete-user="{{ u.id }}"
+                    data-username="{{ u.username }}">Delete</button>
+            {% else %}
+            <span class="muted">You</span>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No users yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Create staff account</h2>
+  <p class="muted">Teachers have the same full access as administrators.</p>
+  <form method="post" action="{{ url_for('admin.user_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid2">
+      <label>Full name<input name="name" required></label>
+      <label>Username<input name="username" required autocomplete="off"></label>
+      <label>Password<input type="password" name="password" minlength="6" required autocomplete="new-password"></label>
+      <label>Role
+        <select name="role">
+          <option value="teacher">Teacher</option>
+          <option value="admin">Administrator</option>
+        </select>
+      </label>
+    </div>
+    <button class="btn primary" type="submit">Create account</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Create student login</h2>
+  <p class="muted">Students can sign in to see their own attendance only. Username is the student's USN.</p>
+  {% if unlinked_students %}
+  <form method="post" action="{{ url_for('admin.user_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="role" value="student">
+    <div class="grid2">
+      <label>Student
+        <select name="student_id" required>
+          <option value="">Select student</option>
+          {% for s in unlinked_students %}
+          <option value="{{ s.id }}">{{ s.usn }} — {{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Password<input type="password" name="password" minlength="6" required autocomplete="new-password"></label>
+    </div>
+    <button class="btn primary" type="submit">Create student login</button>
+  </form>
+  {% else %}
+  <p class="empty">Every student already has a login, or no students exist yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block overlays %}
+<div class="modal-layer" id="delete-user-modal" hidden
+     data-delete-url="{{ url_for('admin.user_delete', user_id=0) }}">
+  <div class="modal-scrim" data-delete-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="delete-modal-title">Remove user</h2>
+        <p class="muted" id="delete-modal-sub" style="margin:4px 0 0"></p>
+      </div>
+      <button class="icon-btn" type="button" data-delete-close aria-label="Close">&#215;</button>
+    </div>
+    <div class="modal-body">
+      <div class="delete-step" data-delete-step="1">
+        <p class="delete-question" id="delete-question"></p>
+        <div class="actions">
+          <button class="btn" type="button" data-delete-close>Cancel</button>
+          <button class="btn primary" type="button" data-delete-next="2" id="delete-continue">Continue</button>
+        </div>
+      </div>
+
+      <div class="delete-step" data-delete-step="2" hidden>
+        <p><strong>Think twice before deleting it.</strong></p>
+        <p class="muted">This permanently removes the sign-in account. Attendance history stays intact. This cannot be undone.</p>
+        <div class="actions">
+          <button class="btn" type="button" data-delete-close>Cancel</button>
+          <button class="btn danger" type="button" data-delete-next="3">I understand, continue</button>
+        </div>
+      </div>
+
+      <div class="delete-step" data-delete-step="3" hidden>
+        <p>Type <strong>remove</strong> to confirm the deletion.</p>
+        <form id="delete-user-form" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Confirmation
+            <input name="confirm" id="delete-confirm" autocomplete="off" spellcheck="false" placeholder="remove" required>
+          </label>
+          <div class="actions">
+            <button class="btn" type="button" data-delete-close>Cancel</button>
+            <button class="btn danger" type="submit" id="delete-final" disabled>Delete user</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/users.js') }}"></script>
+{% endblock %}

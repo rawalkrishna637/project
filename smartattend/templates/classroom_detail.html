@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ subject.code }} · Classroom · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>{{ subject.code }} · {{ subject.name }}</h1>
+    <p class="muted">Days and periods where this subject is scheduled.</p>
+  </div>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('classroom.index') }}">All subjects</a>
+    <a class="btn small" href="{{ url_for('admin.subject_edit', subject_id=subject.id) }}">Edit code &amp; name</a>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Schedule</h2>
+    <span class="muted">{{ rows|length }} scheduled period{{ '' if rows|length == 1 else 's' }}</span>
+  </div>
+  <div class="chips" style="margin-bottom:14px">
+    {% for room in classes %}<span class="chip">{{ room }}</span>{% endfor %}
+    {% for day in days %}<span class="chip">{{ day }}</span>{% endfor %}
+    {% for period in periods %}<span class="chip">{{ period }}</span>{% endfor %}
+  </div>
+
+  {% if rows %}
+  <div class="schedule-list">
+    {% for row in rows %}
+    <div class="schedule-row">
+      <span class="schedule-day">
+        <strong>{{ row.weekday }}</strong>
+        <span>{{ row.slot.date.strftime("%d %b %Y") }}</span>
+      </span>
+      <span class="schedule-main">
+        <strong>{{ row.period }}</strong>
+        <span>{{ row.time }}</span>
+      </span>
+      <span class="chip">{{ row.slot.classroom.name }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="subject-empty">This subject is not scheduled yet. Add it from Sessions → Timetable or from the attendance calendar.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Dashboard</h1>
+  <p class="muted">{{ current_user.is_admin and "Institution overview" or "Your classes today" }}</p>
+</div>
+
+{% if stats %}
+<div class="cards">
+  <div class="card"><span class="num">{{ stats.active_students }}</span><span class="label">Active students</span></div>
+  <div class="card"><span class="num">{{ stats.enrolled_students }}</span><span class="label">Face-enrolled</span></div>
+  <div class="card"><span class="num">{{ stats.sessions_today }}</span><span class="label">Sessions today</span></div>
+  <div class="card"><span class="num">{{ stats.present_today }}</span><span class="label">Present marks today</span></div>
+</div>
+{% endif %}
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Today's sessions</h2>
+    <a class="btn" href="{{ url_for('attendance.session_new') }}">New session</a>
+  </div>
+  {% if sessions %}
+  <table>
+    <thead><tr><th>Time</th><th>Class</th><th>Subject</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+      <tr>
+        <td>{{ s.start_time.strftime("%H:%M") }}</td>
+        <td>{{ s.classroom.name }}</td>
+        <td>{{ s.subject.code }} · {{ s.subject.name }}</td>
+        <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+        <td class="right"><a href="{{ url_for('attendance.session_detail', session_id=s.id) }}">Open</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No sessions scheduled for today yet.
+    {% if not current_user.is_admin %}<a href="{{ url_for('attendance.session_new') }}">Create one</a>.{% endif %}
+  </p>
+  {% endif %}
+</section>
+
+{% if stats and recent_audit %}
+<section class="panel">
+  <div class="panelhead"><h2>Recent manual changes</h2><a href="{{ url_for('admin.audit') }}">View all</a></div>
+  <ul class="timeline">
+    {% for log in recent_audit %}
+      <li>
+        <strong>{{ log.actor.username if log.actor else "system" }}</strong>
+        {{ log.action }} on record #{{ log.entity_id }}
+        {% if log.old_value or log.new_value %}<span class="muted">({{ log.old_value or "—" }} → {{ log.new_value or "—" }})</span>{% endif %}
+        <span class="muted">· {{ log.created_at.strftime("%d %b %Y %H:%M") }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

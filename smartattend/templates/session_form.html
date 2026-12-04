@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}New session · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>New attendance session</h1>
+  <a href="{{ url_for('attendance.sessions') }}">Back to sessions</a>
+</div>
+
+<section class="panel">
+  {% if classrooms and subjects %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid2">
+      <label>Class
+        <select name="classroom_id" required>
+          <option value="">Select class</option>
+          {% for c in classrooms %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Subject
+        <select name="subject_id" required>
+          <option value="">Select subject</option>
+          {% for s in subjects %}<option value="{{ s.id }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Date
+        <input type="date" name="date" value="{{ today }}" required>
+      </label>
+      <label>Start time
+        <input type="time" name="start_time" required>
+      </label>
+    </div>
+    <button class="btn primary" type="submit">Create session</button>
+  </form>
+  {% else %}
+  <p class="empty">
+    {% if not classrooms %}
+      You have no assigned classes{% if current_user.is_admin %}; create one under Classes{% endif %}.
+    {% else %}
+      No subjects exist yet{% if current_user.is_admin %}; add one under Classes{% endif %}.
+    {% endif %}
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Audit history · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Audit history</h1></div>
+
+<section class="panel">
+  {% if logs %}
+  <table>
+    <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Record</th><th>Change</th><th>Reason</th></tr></thead>
+    <tbody>
+      {% for log in logs %}
+      <tr>
+        <td>{{ log.created_at.strftime("%d %b %Y %H:%M:%S") }}</td>
+        <td>{{ log.actor.username if log.actor else "system" }}</td>
+        <td>{{ log.action }}</td>
+        <td>#{{ log.entity_id }}</td>
+        <td>{{ log.old_value or "—" }} → {{ log.new_value or "—" }}</td>
+        <td>{{ log.reason or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No audit entries yet. Manual attendance changes will appear here.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Face attendance · {{ sess.subject.code }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Face attendance</h1>
+  <a href="{{ url_for('attendance.session_detail', session_id=sess.id) }}">Back to attendance</a>
+</div>
+
+<section class="panel">
+  <p class="muted" style="margin-top:0">
+    {{ sess.classroom.name }} · {{ sess.subject.code }} {{ sess.subject.name }} ·
+    {{ sess.date.strftime("%d %b %Y") }} {{ sess.start_time.strftime("%H:%M") }} ·
+    <span class="badge {{ sess.status }}">{{ sess.status }}</span> ·
+    {{ enrolled_count }} of {{ students|length }} students face-registered
+  </p>
+
+  {% if sess.is_open %}
+  <div class="enroll-grid"
+       data-station
+       data-scan-url="{{ url_for('attendance.scan', session_id=sess.id) }}"
+       data-register-url="{{ url_for('attendance.register_face', session_id=sess.id) }}"
+       data-unenrolled="{{ unenrolled|length }}">
+    <div>
+      <div class="camera" id="station-camera">
+        <video id="station-video" autoplay playsinline muted></video>
+        <div class="camera-hint" id="station-hint">Camera off. Press Start camera to begin.</div>
+        <span class="camera-state" id="camera-state">Off</span>
+      </div>
+      <div class="station-controls">
+        <button class="btn primary" type="button" id="start-scan">Start camera</button>
+        <button class="btn" type="button" id="stop-scan" disabled>Stop</button>
+        <button class="btn" type="button" id="capture-scan" disabled>Capture</button>
+        <button class="btn" type="button" id="retry-scan" disabled>Retry</button>
+        <button class="btn" type="button" id="reset-scan">Reset</button>
+      </div>
+
+      <div class="newface-panel" id="new-face-panel" hidden>
+        <h3>New face detected</h3>
+        <p class="muted">This face is not registered yet. Select the student standing at the camera, then register and mark them present.</p>
+        <label>Student
+          <select id="register-student">
+            {% for s in unenrolled %}
+            <option value="{{ s.id }}">{{ s.usn }} — {{ s.name }}</option>
+            {% else %}
+            <option value="">Every student in this class is already registered</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="btn primary full" type="button" id="register-face" {% if not unenrolled %}disabled{% endif %}>
+          Register face &amp; mark present
+        </button>
+      </div>
+
+      <p class="muted">One student at the station at a time. Captured faces are stored only for the student you select above.</p>
+    </div>
+
+    <div>
+      <div class="statuscard" id="status-card">
+        <div class="status-title" id="status-title">Ready</div>
+        <div id="status-body">Start the camera to record attendance.</div>
+      </div>
+      <h2>Recent scans</h2>
+      <ul class="scanlog" id="scan-log"></ul>
+    </div>
+  </div>
+  {% else %}
+  <p class="flash error">This session is closed. Reopen it from the attendance page to enable scanning.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/station.js') }}"></script>
+{% endblock %}

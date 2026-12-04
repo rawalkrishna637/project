@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06050c">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}SMART ATTEND{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%238b6bff'/><path d='M20 28v-6a2 2 0 0 1 2-2h6M36 20h6a2 2 0 0 1 2 2v6M44 36v6a2 2 0 0 1-2 2h-6M28 44h-6a2 2 0 0 1-2-2v-6M25 32h14' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+{% macro icon(name) -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {%- if name == 'menu' -%}<path d="M4 7h16M4 12h16M4 17h10"/>
+  {%- elif name == 'close' -%}<path d="M6 6l12 12M18 6L6 18"/>
+  {%- elif name == 'grid' -%}<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>
+  {%- elif name == 'clock' -%}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+  {%- elif name == 'calendar' -%}<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h2M14 14h2M8 17.5h2"/>
+  {%- elif name == 'users' -%}<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.9-4.6 5.5-4.6S14 16 14.6 19"/><path d="M16 5.4a3 3 0 0 1 0 5.6M17.5 14.6c2 .5 3.3 2 3.7 4.4"/>
+  {%- elif name == 'layers' -%}<path d="M12 3.5l8.5 4.5L12 12.5 3.5 8 12 3.5z"/><path d="M4.5 12.5L12 16.5l7.5-4M4.5 16.5L12 20.5l7.5-4"/>
+  {%- elif name == 'shield' -%}<path d="M12 3.5l7 2.8v5.2c0 4.4-3 7.4-7 8.9-4-1.5-7-4.5-7-8.9V6.3l7-2.8z"/><circle cx="12" cy="10.5" r="2"/><path d="M8.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4"/>
+  {%- elif name == 'chart' -%}<path d="M4 20V4"/><path d="M4 20h16"/><rect x="7" y="12" width="3" height="5" rx="1"/><rect x="12.5" y="8" width="3" height="9" rx="1"/><rect x="18" y="5" width="3" height="12" rx="1"/>
+  {%- elif name == 'history' -%}<path d="M4 5v5h5"/><path d="M4.6 10a8 8 0 1 1 1.2 6.8"/><path d="M12 8v4.5l3 1.8"/>
+  {%- elif name == 'logout' -%}<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/>
+  {%- elif name == 'back' -%}<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>
+  {%- elif name == 'forward' -%}<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>
+  {%- elif name == 'scan' -%}<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 12h8"/>
+  {%- elif name == 'book' -%}<path d="M12 6.5C10.6 5.1 8.6 4.5 6 4.5H4v14h2c2.6 0 4.6.6 6 2 1.4-1.4 3.4-2 6-2h2v-14h-2c-2.6 0-4.6.6-6 2z"/><path d="M12 6.5v14"/>
+  {%- endif -%}
+</svg>
+{%- endmacro %}
+<body class="{% if not current_user %}auth-mode{% endif %}" data-endpoint="{{ request.endpoint or '' }}">
+{% if current_user %}
+{% set ep = request.endpoint or '' %}
+<header class="topbar">
+  <button class="icon-btn menu-btn" type="button" data-nav-toggle aria-controls="appSidebar" aria-expanded="false" aria-label="Open menu">
+    {{ icon('menu') }}
+  </button>
+  <div class="history-nav" role="group" aria-label="History navigation">
+    <button class="icon-btn" type="button" data-history="back" aria-label="Go back" title="Go back">{{ icon('back') }}</button>
+    <button class="icon-btn" type="button" data-history="forward" aria-label="Go forward" title="Go forward">{{ icon('forward') }}</button>
+  </div>
+  <a class="brand" href="{{ url_for('main.dashboard') }}">
+    <span class="logo-mark">{{ icon('scan') }}</span>
+    <span class="brand-text">SMART<span class="brand-thin"> ATTEND</span></span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="account">
+    <span class="avatar">{{ current_user.name[:1]|upper }}</span>
+    <span class="account-name">{{ current_user.name }}<span class="role">{{ current_user.role }}</span></span>
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="signout" type="submit" title="Sign out">{{ icon('logout') }}<span>Sign out</span></button>
+    </form>
+  </div>
+</header>
+
+<div class="nav-scrim" data-nav-close></div>
+<aside class="sidebar" id="appSidebar" aria-label="Main menu" aria-hidden="true">
+  <div class="sidebar-head">
+    <span class="logo-mark">{{ icon('scan') }}</span>
+    <div class="sidebar-title">
+      <strong>SMART ATTEND</strong>
+      <span>AI attendance suite</span>
+    </div>
+    <button class="icon-btn close-btn" type="button" data-nav-close aria-label="Close menu">{{ icon('close') }}</button>
+  </div>
+
+  <nav class="side-nav">
+    {% if current_user.is_student %}
+    <p class="nav-label">Attendance</p>
+    <a href="{{ url_for('attendance.my_attendance') }}" class="{{ 'active' if ep == 'attendance.my_attendance' }}">
+      {{ icon('clock') }}<span>My attendance</span>
+    </a>
+    {% else %}
+    <p class="nav-label">Overview</p>
+    <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if ep == 'main.dashboard' }}">
+      {{ icon('grid') }}<span>Dashboard</span>
+    </a>
+
+    <p class="nav-label">Attendance</p>
+    <a href="{{ url_for('attendance.sessions') }}" class="{{ 'active' if ep in ['attendance.sessions', 'attendance.session_new', 'attendance.session_detail', 'attendance.station'] }}">
+      {{ icon('clock') }}<span>Sessions</span>
+    </a>
+    <a href="{{ url_for('attendance.calendar_view') }}" class="{{ 'active' if ep == 'attendance.calendar_view' }}">
+      {{ icon('calendar') }}<span>Attendance calendar</span>
+    </a>
+    <a href="{{ url_for('classroom.index') }}" class="{{ 'active' if ep in ['classroom.index', 'classroom.detail'] }}">
+      {{ icon('book') }}<span>Classroom</span>
+    </a>
+    <a href="{{ url_for('reports.index') }}" class="{{ 'active' if ep == 'reports.index' }}">
+      {{ icon('chart') }}<span>Reports</span>
+    </a>
+
+    <p class="nav-label">Administration</p>
+    <a href="{{ url_for('admin.students') }}" class="{{ 'active' if ep in ['admin.students', 'admin.student_new', 'admin.student_edit', 'admin.enroll'] }}">
+      {{ icon('users') }}<span>Students &amp; faces</span>
+    </a>
+    <a href="{{ url_for('admin.classes') }}" class="{{ 'active' if ep == 'admin.classes' }}">
+      {{ icon('layers') }}<span>Classes &amp; subjects</span>
+    </a>
+    <a href="{{ url_for('admin.users') }}" class="{{ 'active' if ep == 'admin.users' }}">
+      {{ icon('shield') }}<span>User accounts</span>
+    </a>
+    <a href="{{ url_for('admin.audit') }}" class="{{ 'active' if ep == 'admin.audit' }}">
+      {{ icon('history') }}<span>Audit history</span>
+    </a>
+    {% endif %}
+  </nav>
+
+  <div class="sidebar-foot">
+    <div class="side-user">
+      <span class="avatar">{{ current_user.name[:1]|upper }}</span>
+      <div><strong>{{ current_user.name }}</strong><span>{{ current_user.role }} account</span></div>
+    </div>
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn full" type="submit">{{ icon('logout') }} Sign out</button>
+    </form>
+  </div>
+</aside>
+{% else %}
+<div class="history-nav auth-history" role="group" aria-label="History navigation">
+  <button class="icon-btn" type="button" data-history="back" aria-label="Go back" title="Go back">{{ icon('back') }}</button>
+  <button class="icon-btn" type="button" data-history="forward" aria-label="Go forward" title="Go forward">{{ icon('forward') }}</button>
+</div>
+{% endif %}
+
+<main class="wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes">
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% block overlays %}{% endblock %}
+<script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

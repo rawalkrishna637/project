@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Classroom · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Classroom</h1>
+    <p class="muted">Every subject and the days and periods where it is scheduled.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Subjects</h2>
+    <span class="muted">Select a subject to see its full schedule.</span>
+  </div>
+  {% if cards %}
+  <div class="subject-list">
+    {% for card in cards %}
+    <a class="subject-row" href="{{ url_for('classroom.detail', subject_id=card.subject.id) }}">
+      <span class="subject-id">
+        <strong>{{ card.subject.code }} · {{ card.subject.name }}</strong>
+        <span>{{ card.count }} scheduled period{{ '' if card.count == 1 else 's' }}</span>
+      </span>
+      <span class="subject-meta">
+        {% for room in card.classes %}<span class="chip">{{ room }}</span>{% endfor %}
+        {% for day in card.days %}<span class="chip">{{ day }}</span>{% endfor %}
+        {% for period in card.periods %}<span class="chip">{{ period }}</span>{% endfor %}
+        {% if not card.count %}<span class="chip">Not scheduled</span>{% endif %}
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="subject-empty">No subjects yet. Create one under Administration → Classes &amp; subjects.</p>
+  {% endif %}
+</section>
+{% endblock %}

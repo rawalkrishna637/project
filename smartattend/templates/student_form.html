@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit student" if student else "New student" }} · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>{{ "Edit student" if student else "New student" }}</h1>
+  <a href="{{ url_for('admin.students') }}">Back to students</a>
+</div>
+
+<section class="panel">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid2">
+      <label>USN / student ID
+        <input name="usn" value="{{ student.usn if student else '' }}" placeholder="1HK24CS001" required>
+      </label>
+      <label>Full name
+        <input name="name" value="{{ student.name if student else '' }}" required>
+      </label>
+      <label>Email (optional)
+        <input type="email" name="email" value="{{ student.email or '' if student else '' }}">
+      </label>
+      <label>Class / section
+        <select name="classroom_id" required>
+          <option value="">Select class</option>
+          {% for c in classrooms %}
+          <option value="{{ c.id }}" {{ "selected" if student and student.classroom_id == c.id }}>{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    {% if not classrooms %}
+      <p class="flash error">No classes exist yet. Create a class first under <a href="{{ url_for('admin.classes') }}">Classes</a>.</p>
+    {% endif %}
+    <div class="actions">
+      <button class="btn primary" type="submit">{{ "Save changes" if student else "Create student" }}</button>
+      <a class="btn" href="{{ url_for('admin.students') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

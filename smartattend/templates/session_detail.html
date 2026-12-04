@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Attendance · {{ sess.classroom.name }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>{{ sess.classroom.name }} · {{ sess.subject.code }}</h1>
+  <div class="actions">
+    <button class="btn small" type="button" onclick="location.reload()">Refresh</button>
+    <a href="{{ url_for('attendance.sessions') }}">Back to sessions</a>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <div>
+      <p class="muted" style="margin:0">
+        {{ sess.subject.name }} · {{ sess.date.strftime("%d %b %Y") }} · {{ sess.start_time.strftime("%H:%M") }}
+        · <span class="badge {{ sess.status }}">{{ sess.status }}</span>
+      </p>
+      <p style="margin:6px 0 0"><strong>{{ present }}</strong> present of {{ students|length }} students</p>
+    </div>
+    <div class="actions">
+      {% if sess.is_open %}
+      <a class="btn primary" href="{{ url_for('attendance.station', session_id=sess.id) }}">Open camera station</a>
+      {% endif %}
+      <form class="inline" method="post" action="{{ url_for('attendance.session_status', session_id=sess.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" value="{{ 'closed' if sess.is_open else 'open' }}">
+        <button class="btn">{{ "Close session" if sess.is_open else "Reopen session" }}</button>
+      </form>
+      {% if sess.is_open %}
+      <form class="inline" method="post" action="{{ url_for('attendance.finalize', session_id=sess.id) }}"
+            onsubmit="return confirm('Mark every unrecorded student absent and close this session?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn" type="submit" title="Close the session and mark unrecorded students absent">
+          Finalize &amp; mark absent
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if students %}
+  <table>
+    <thead>
+      <tr><th>USN</th><th>Name</th><th>Status</th><th>Source</th><th>Time</th><th>Confidence</th><th>Manual entry / correction</th></tr>
+    </thead>
+    <tbody>
+      {% for s in students %}
+      {% set record = records.get(s.id) %}
+      <tr>
+        <td>{{ s.usn }}</td>
+        <td>{{ s.name }}</td>
+        <td>
+          {% if record %}
+            <span class="badge {{ record.status }}">{{ record.status }}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </td>
+        <td>{{ record.source if record else "—" }}</td>
+        <td>{{ record.marked_at.strftime("%H:%M:%S") if record else "—" }}</td>
+        <td>{{ "%.2f"|format(record.confidence) if record and record.confidence is not none else "—" }}</td>
+        <td>
+          <form class="correct-form" method="post" action="{{ url_for('attendance.mark', session_id=sess.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="student_id" value="{{ s.id }}">
+            <select name="status" aria-label="Status">
+              <option value="present" {{ "selected" if not record or record.status == "present" }}>Present</option>
+              <option value="absent" {{ "selected" if record and record.status == "absent" }}>Absent</option>
+            </select>
+            <input name="reason" placeholder="Reason (required)" required minlength="3">
+            <button class="btn small" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">This class has no students yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

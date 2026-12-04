@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Register · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="authbox">
+  <h1>Create teacher account</h1>
+  <p class="muted">Teacher registration requires the shared security code.</p>
+
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Full name
+      <input name="name" autocomplete="name" required autofocus>
+    </label>
+    <label>Username
+      <input name="username" autocomplete="username" required>
+    </label>
+    <label>Teacher registration code
+      <input name="security_code" autocomplete="off" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="new-password" minlength="6" required>
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm" autocomplete="new-password" minlength="6" required>
+    </label>
+    <button class="btn primary full" type="submit">Register</button>
+  </form>
+
+  <p class="muted">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+</div>
+{% endblock %}

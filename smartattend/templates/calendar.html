@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Attendance calendar · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Attendance calendar</h1>
+    <p class="muted">Choose a date to see its timetable and attendance, start a session, or edit that day's timetable directly.</p>
+  </div>
+  <div class="actions">
+    <button class="btn small" type="button" id="calendar-edit">Edit timetable</button>
+    <button class="btn small" type="button" id="calendar-refresh">Refresh</button>
+  </div>
+</div>
+
+<section class="panel" data-calendar
+         data-day-url="{{ url_for('attendance.day_view', day_iso='__date__') }}"
+         data-roster-url="{{ url_for('attendance.roster', session_id=0) }}"
+         data-start-url="{{ url_for('attendance.from_slot') }}"
+         data-add-url="{{ url_for('attendance.timetable_add') }}"
+         data-delete-url="{{ url_for('attendance.timetable_delete', slot_id=0) }}">
+  <div class="panelhead">
+    <h2>{{ month_label }}</h2>
+    <div class="actions">
+      <a class="btn small" href="{{ url_for('attendance.calendar_view', month=prev_month) }}">Previous</a>
+      <a class="btn small" href="{{ url_for('attendance.calendar_view') }}">This month</a>
+      <a class="btn small" href="{{ url_for('attendance.calendar_view', month=next_month) }}">Next</a>
+    </div>
+  </div>
+
+  <table class="calendar">
+    <thead>
+      <tr>
+        <th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for week in weeks %}
+      <tr>
+        {% for cell in week %}
+        <td class="cal-day {{ 'blank' if not cell.in_month }} {{ cell.state }} {{ 'today' if cell.date == today }} {{ 'clickable' if cell.in_month }}"
+            {% if cell.in_month %}
+            data-date="{{ cell.date.isoformat() }}"
+            role="button" tabindex="0"
+            aria-label="Open timetable for {{ cell.date.strftime('%d %b %Y') }}{% if cell.data and cell.data.slots %}, {{ cell.data.slots }} subject{{ '' if cell.data.slots == 1 else 's' }} scheduled{% endif %}"
+            {% endif %}>
+          <span class="cal-num">{{ cell.date.day }}</span>
+          {% if cell.in_month and cell.data %}
+            {% if cell.data.sessions %}
+            <span class="cal-link">{{ cell.data.sessions|length }} session{{ '' if cell.data.sessions|length == 1 else 's' }}</span>
+            <span class="cal-mark">{{ cell.data.present }}/{{ cell.data.records }}</span>
+            {% elif cell.data.slots %}
+            <span class="cal-link">{{ cell.data.slots }} slot{{ '' if cell.data.slots == 1 else 's' }}</span>
+            {% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="cal-legend">
+    <span><i class="dot present"></i>All marked present</span>
+    <span><i class="dot partial"></i>Partial or not fully marked</span>
+    <span><i class="dot absent"></i>No one present</span>
+    <span><i class="dot scheduled"></i>Timetable set, not marked</span>
+    <span class="muted">Select any date to open its timetable, mark attendance or edit the timetable.</span>
+  </div>
+</section>
+{% endblock %}
+
+{% block overlays %}
+<div class="modal-layer" id="day-modal" hidden>
+  <div class="modal-scrim" data-close="day"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="day-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="day-modal-title">Timetable</h2>
+        <p class="muted" id="day-modal-sub" style="margin:4px 0 0"></p>
+      </div>
+      <div class="actions">
+        <button class="btn small" type="button" id="day-edit">Edit timetable</button>
+        <button class="btn small" type="button" id="day-refresh">Refresh</button>
+        <button class="icon-btn" type="button" data-close="day" aria-label="Close">&#215;</button>
+      </div>
+    </div>
+    <form class="filters day-editor" id="day-editor" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="date" id="day-editor-date">
+      <label>Class
+        <select name="classroom_id" required>
+          {% for c in classrooms %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Subject
+        <select name="subject_id" required>
+          {% for s in subjects %}<option value="{{ s.id }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Period
+        <select name="start_time" required>
+          {% for p in periods %}<option value="{{ p.start }}">{{ p.start }} – {{ p.end }} · {{ p.label }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn primary" type="submit">Add subject</button>
+      <p class="form-note" id="day-editor-status" role="status"></p>
+    </form>
+    <div class="modal-body" id="day-modal-body"></div>
+  </div>
+</div>
+
+<div class="modal-layer" id="roster-modal" hidden>
+  <div class="modal-scrim" data-close="roster"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="roster-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="roster-modal-title">Attendance list</h2>
+        <p class="muted" id="roster-modal-sub" style="margin:4px 0 0"></p>
+      </div>
+      <div class="actions">
+        <a class="btn small" id="roster-detail-link" href="#">Open full page</a>
+        <button class="icon-btn" type="button" data-close="roster" aria-label="Close">&#215;</button>
+      </div>
+    </div>
+    <div class="modal-body" id="roster-modal-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
+{% endblock %}

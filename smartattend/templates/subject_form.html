@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Edit subject · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Edit subject</h1>
+    <p class="muted">Update the subject code or name. Existing timetable slots and sessions keep this subject.</p>
+  </div>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('classroom.detail', subject_id=subject.id) }}">View schedule</a>
+    <a class="btn small" href="{{ url_for('admin.classes') }}">Cancel</a>
+  </div>
+</div>
+
+<section class="panel" style="max-width:560px">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Subject code
+      <input name="code" value="{{ code_value }}" required>
+    </label>
+    <label>Subject name
+      <input name="name" value="{{ name_value }}" required>
+    </label>
+    <button class="btn primary" type="submit">Save subject</button>
+  </form>
+</section>
+{% endblock %}

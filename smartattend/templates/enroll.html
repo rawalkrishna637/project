@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Face enrollment · {{ student.usn }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Face enrollment · {{ student.usn }}</h1>
+  <a href="{{ url_for('admin.students') }}">Back to students</a>
+</div>
+
+<section class="panel">
+  <p class="muted">
+    {{ student.name }} · {{ student.classroom.name }}. Confirm the student understands how face data is used,
+    then capture 3–5 clear samples.
+  </p>
+
+  <div class="enroll-grid"
+       data-enroll
+       data-limit="{{ sample_limit }}"
+       data-existing="{{ student.samples|length }}"
+       data-action="{{ url_for('admin.enroll_submit', student_id=student.id) }}">
+    <div>
+      <div class="camera">
+        <video id="enroll-video" autoplay playsinline muted></video>
+        <div class="camera-hint" id="camera-hint">Camera off. Start the camera or upload photos.</div>
+      </div>
+      <div class="station-controls">
+        <button class="btn" type="button" id="start-camera">Start camera</button>
+        <button class="btn primary" type="button" id="capture" disabled>Capture sample</button>
+        <label class="btn" style="cursor:pointer">
+          Upload photos
+          <input type="file" id="upload" accept="image/*" multiple hidden>
+        </label>
+      </div>
+    </div>
+
+    <div>
+      <h2>Enrollment status</h2>
+      <p>Stored samples: <strong id="sample-count">{{ student.samples|length }}</strong> / {{ sample_limit }}</p>
+      <p class="muted">Look straight at the camera in normal room light. Avoid multiple faces in frame.</p>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="flash info" id="enroll-message">Start the camera, then capture samples.</div>
+      <button class="btn primary full" type="button" id="submit-enroll" disabled>Save samples</button>
+
+      {% if student.samples %}
+      <form method="post" action="{{ url_for('admin.enroll_clear', student_id=student.id) }}" style="margin-top:10px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn danger full" type="submit">Clear existing enrollment</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/enroll.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Students · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Students</h1>
+  <a class="btn primary" href="{{ url_for('admin.student_new') }}">Add student</a>
+</div>
+
+<section class="panel">
+  <form class="filters" method="get">
+    <label>Search
+      <input name="q" value="{{ q }}" placeholder="USN or name">
+    </label>
+    <label>Class
+      <select name="class_id">
+        <option value="">All classes</option>
+        {% for c in classrooms %}
+        <option value="{{ c.id }}" {{ "selected" if class_id == c.id }}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+
+  {% if students %}
+  <table>
+    <thead>
+      <tr><th>USN</th><th>Name</th><th>Class</th><th>Face</th><th>Profile</th><th class="right">Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for s in students %}
+      <tr>
+        <td>{{ s.usn }}</td>
+        <td>{{ s.name }}</td>
+        <td>{{ s.classroom.name }}</td>
+        <td>
+          {% if s.enrolled %}
+            <span class="badge present">enrolled · {{ s.samples|length }}</span>
+          {% else %}
+            <span class="badge neutral">not enrolled</span>
+          {% endif %}
+        </td>
+        <td><span class="badge {{ 'active' if s.active else 'inactive' }}">{{ "active" if s.active else "inactive" }}</span></td>
+        <td class="actions right">
+          <a class="btn small" href="{{ url_for('admin.student_edit', student_id=s.id) }}">Edit</a>
+          <a class="btn small" href="{{ url_for('admin.enroll', student_id=s.id) }}">Enroll face</a>
+          <form class="inline" method="post" action="{{ url_for('admin.student_toggle', student_id=s.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small">{{ "Deactivate" if s.active else "Activate" }}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No students match the current filter.</p>
+  {% endif %}
+</section>
+{% endblock %}

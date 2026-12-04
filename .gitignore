@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+instance/
+.pytest_cache/
+.DS_Store
+
+# React / Vite
+frontend/node_modules/
+frontend/dist/
+
+# Local environment files (keep .env.example tracked)
+.env
+backend/.env
+frontend/.env
+
+# Face recognition models (download with: flask --app run.py download-models)
+backend/models/
+smartattend/models/
+
+# Logs
+*.log

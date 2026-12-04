@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Reports · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Attendance reports</h1></div>
+
+<section class="panel">
+  <form class="filters" method="get">
+    <label>Class
+      <select name="class_id">
+        <option value="">All classes — overview</option>
+        {% for c in classrooms %}
+        <option value="{{ c.id }}" {{ "selected" if class_id == c.id }}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>From
+      <input type="date" name="date_from" value="{{ start.isoformat() }}">
+    </label>
+    <label>To
+      <input type="date" name="date_to" value="{{ end.isoformat() }}">
+    </label>
+    <button class="btn primary" type="submit">View report</button>
+    {% if report %}
+    <a class="btn"
+       href="{{ url_for('reports.export', class_id=report.classroom.id, date_from=start.isoformat(), date_to=end.isoformat()) }}">
+      Export CSV
+    </a>
+    {% endif %}
+  </form>
+
+  {% if report %}
+    <div class="panelhead">
+      <h2>{{ report.classroom.name }}</h2>
+      <span class="muted">{{ start.strftime("%d %b %Y") }} – {{ end.strftime("%d %b %Y") }} · {{ report.sessions }} session(s)</span>
+    </div>
+    {% if report.rows %}
+    <table>
+      <thead><tr><th>USN</th><th>Name</th><th>Sessions held</th><th>Present</th><th>Attendance %</th></tr></thead>
+      <tbody>
+        {% for row in report.rows %}
+        <tr>
+          <td>{{ row.student.usn }}</td>
+          <td>{{ row.student.name }}</td>
+          <td>{{ row.total }}</td>
+          <td>{{ row.present }}</td>
+          <td>
+            {% if row.total %}
+              {% if row.percent >= 75 %}<span class="badge present">{{ row.percent }}%</span>
+              {% elif row.percent >= 50 %}<span class="badge warn">{{ row.percent }}%</span>
+              {% else %}<span class="badge absent">{{ row.percent }}%</span>{% endif %}
+            {% else %}
+              <span class="muted">no sessions</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">No students in this class.</p>
+    {% endif %}
+  {% elif overview %}
+    <div class="panelhead">
+      <h2>All classes</h2>
+      <span class="muted">{{ start.strftime("%d %b %Y") }} – {{ end.strftime("%d %b %Y") }}</span>
+    </div>
+
+    <h3 class="overview-title">Student attendance</h3>
+    {% if overview.students %}
+    <table>
+      <thead><tr><th>USN</th><th>Name</th><th>Class</th><th>Sessions held</th><th>Present</th><th>Attendance %</th></tr></thead>
+      <tbody>
+        {% for row in overview.students %}
+        <tr>
+          <td>{{ row.student.usn }}</td>
+          <td>{{ row.student.name }}</td>
+          <td>{{ row.student.classroom.name }}</td>
+          <td>{{ row.total }}</td>
+          <td>{{ row.present }}</td>
+          <td>
+            {% if row.total %}
+              {% if row.percent >= 75 %}<span class="badge present">{{ row.percent }}%</span>
+              {% elif row.percent >= 50 %}<span class="badge warn">{{ row.percent }}%</span>
+              {% else %}<span class="badge absent">{{ row.percent }}%</span>{% endif %}
+            {% else %}
+              <span class="muted">no sessions</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">No students yet.</p>
+    {% endif %}
+
+    <div class="panelhead overview-head">
+      <h3 class="overview-title">Subject strength</h3>
+      <span class="muted">Active students across the classes scheduled for each subject.</span>
+    </div>
+    {% if overview.subjects %}
+    <table>
+      <thead><tr><th>Subject</th><th>Classes</th><th>Strength</th><th>Sessions held</th><th>Present marks</th><th>Attendance %</th></tr></thead>
+      <tbody>
+        {% for row in overview.subjects %}
+        <tr>
+          <td>{{ row.subject.code }} · {{ row.subject.name }}</td>
+          <td>{{ row.classes }}</td>
+          <td>{{ row.strength }}</td>
+          <td>{{ row.sessions }}</td>
+          <td>{{ row.present }}</td>
+          <td>
+            {% if row.sessions %}
+              {% if row.percent >= 75 %}<span class="badge present">{{ row.percent }}%</span>
+              {% elif row.percent >= 50 %}<span class="badge warn">{{ row.percent }}%</span>
+              {% else %}<span class="badge absent">{{ row.percent }}%</span>{% endif %}
+            {% else %}
+              <span class="muted">not held yet</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">No subjects yet.</p>
+    {% endif %}
+  {% elif classrooms %}
+    <p class="empty">Select a class and date range to build the report.</p>
+  {% else %}
+    <p class="empty">You have no classes available for reporting.</p>
+  {% endif %}
+</section>
+{% endblock %}

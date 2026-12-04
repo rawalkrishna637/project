@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}My attendance · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>My attendance</h1>
+  {% if student %}
+  <p class="muted">{{ student.usn }} · {{ student.name }} · {{ student.classroom.name }}</p>
+  {% endif %}
+</div>
+
+{% if not student %}
+<section class="panel">
+  <p class="empty">Your login is not linked to a student record yet. Ask a teacher to link it under User accounts.</p>
+</section>
+{% else %}
+<div class="cards">
+  <div class="card"><span class="num">{{ percent }}%</span><span class="label">Overall attendance</span></div>
+  <div class="card"><span class="num">{{ present }}</span><span class="label">Sessions present</span></div>
+  <div class="card"><span class="num">{{ total }}</span><span class="label">Sessions held</span></div>
+</div>
+
+<section class="panel">
+  <div class="panelhead"><h2>Subject summary</h2></div>
+  {% if subjects %}
+  <table>
+    <thead><tr><th>Code</th><th>Subject</th><th>Sessions</th><th>Present</th><th>Percentage</th></tr></thead>
+    <tbody>
+      {% for row in subjects %}
+      <tr>
+        <td>{{ row.subject.code }}</td>
+        <td>{{ row.subject.name }}</td>
+        <td>{{ row.total }}</td>
+        <td>{{ row.present }}</td>
+        <td>{{ row.percent }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No attendance sessions have been held for your class yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panelhead"><h2>Session history</h2></div>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Date</th><th>Time</th><th>Subject</th><th>Status</th><th>Marked at</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.session.date.strftime("%d %b %Y") }}</td>
+        <td>{{ row.session.start_time.strftime("%H:%M") }}</td>
+        <td>{{ row.session.subject.code }} · {{ row.session.subject.name }}</td>
+        <td>
+          {% if row.status == "present" %}
+          <span class="badge present">present</span>
+          {% elif row.status == "absent" %}
+          <span class="badge absent">absent</span>
+          {% else %}
+          <span class="badge neutral">{{ row.status }}</span>
+          {% endif %}
+        </td>
+        <td>{{ row.record.marked_at.strftime("%H:%M:%S") if row.record else "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No sessions to show yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

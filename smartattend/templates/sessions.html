@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Attendance sessions · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Attendance sessions</h1>
+  <a class="btn primary" href="{{ url_for('attendance.session_new') }}">New session</a>
+</div>
+
+<section class="panel">
+  <div class="panelhead">
+    <h2>Start face attendance</h2>
+    <span class="muted">Pick the class and subject — the camera station opens immediately.</span>
+  </div>
+  {% if classrooms and subjects %}
+  <form class="filters" method="post" action="{{ url_for('attendance.quick_start') }}" style="margin-bottom:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Class
+      <select name="classroom_id" required>
+        {% for c in classrooms %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Subject
+      <select name="subject_id" required>
+        {% for s in subjects %}<option value="{{ s.id }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn primary" type="submit">Start face attendance</button>
+  </form>
+  {% else %}
+  <p class="empty">Create a class and subject first (Admin → Classes &amp; subjects).</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="timetable">
+  <div class="panelhead">
+    <h2>Timetable</h2>
+    <span class="muted">Pick a date and class, then choose one subject per period. Leave a period free to clear it.</span>
+  </div>
+  {% if classrooms %}
+  <form class="tt-toolbar" method="get" action="{{ url_for('attendance.sessions') }}#timetable">
+    <label>Date
+      <input type="date" name="tt_date" value="{{ tt_date.isoformat() }}" required>
+    </label>
+    <label>Class
+      <select name="tt_class" required>
+        {% for c in classrooms %}<option value="{{ c.id }}" {{ 'selected' if tt_class and tt_class.id == c.id }}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn small" type="submit">Show</button>
+  </form>
+
+  {% if tt_class and subjects %}
+  <form method="post" action="{{ url_for('attendance.timetable_save') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="date" value="{{ tt_date.isoformat() }}">
+    <input type="hidden" name="classroom_id" value="{{ tt_class.id }}">
+    <div class="tt-stack">
+      {% for row in tt_rows %}
+        {% if row.kind == 'break' %}
+        <div class="tt-row break">
+          <span class="tt-when"><strong>{{ row.label }}</strong><span>{{ row.start }} – {{ row.end }}</span></span>
+          <span class="tt-free">No class</span>
+        </div>
+        {% else %}
+        <label class="tt-row">
+          <span class="tt-when"><strong>Period {{ row.number }}</strong><span>{{ row.start }} – {{ row.end }}</span></span>
+          <select name="subject_{{ row.start }}">
+            <option value="">— Free period —</option>
+            {% for s in subjects %}
+            <option value="{{ s.id }}" {{ 'selected' if row.subject_id == s.id }}>{{ s.code }} · {{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="tt-save">
+      <span class="muted">{{ tt_date.strftime("%a, %d %b %Y") }} · {{ tt_class.name }}</span>
+      <button class="btn primary" type="submit">Save timetable</button>
+    </div>
+  </form>
+  {% elif not subjects %}
+  <p class="empty">Create a subject first (Administration → Classes &amp; subjects).</p>
+  {% endif %}
+  {% else %}
+  <p class="empty">Create a class first (Administration → Classes &amp; subjects).</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <form class="filters" method="get">
+    <label>Status
+      <select name="status">
+        <option value="">All</option>
+        <option value="open" {{ "selected" if status == "open" }}>Open</option>
+        <option value="closed" {{ "selected" if status == "closed" }}>Closed</option>
+      </select>
+    </label>
+    <label>Date
+      <input type="date" name="date" value="{{ day.isoformat() if day else '' }}">
+    </label>
+    <button class="btn" type="submit">Filter</button>
+    {% if day %}
+    <a class="btn small" href="{{ url_for('attendance.sessions') }}">Clear date</a>
+    {% endif %}
+  </form>
+
+  {% if day %}
+  <p class="muted">Showing sessions on {{ day.strftime("%d %b %Y") }}.</p>
+  {% endif %}
+
+  {% if sessions %}
+  <table>
+    <thead><tr><th>Date</th><th>Time</th><th>Class</th><th>Subject</th><th>Status</th><th>Present</th><th class="right">Actions</th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td>{{ s.date.strftime("%d %b %Y") }}</td>
+        <td>{{ s.start_time.strftime("%H:%M") }}</td>
+        <td>{{ s.classroom.name }}</td>
+        <td>{{ s.subject.code }} · {{ s.subject.name }}</td>
+        <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+        <td>{{ s.records|selectattr("status", "equalto", "present")|list|length }}</td>
+        <td class="actions right">
+          <a class="btn small" href="{{ url_for('attendance.session_detail', session_id=s.id) }}">Attendance</a>
+          {% if s.is_open %}
+          <a class="btn small primary" href="{{ url_for('attendance.station', session_id=s.id) }}">Station</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No attendance sessions yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

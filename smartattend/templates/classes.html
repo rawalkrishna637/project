@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Classes & subjects · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>Classes &amp; subjects</h1>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('classroom.index') }}">Classroom schedules</a>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panelhead"><h2>Classes</h2></div>
+  {% if classrooms %}
+  <table>
+    <thead><tr><th>Class</th><th>Assigned teachers</th><th>Students</th></tr></thead>
+    <tbody>
+      {% for c in classrooms %}
+      <tr>
+        <td>{{ c.name }}</td>
+        <td>
+          <div class="chips">
+            {% for a in c.assignments %}
+            <span class="chip">
+              {{ a.teacher.name }}
+              <form method="post" action="{{ url_for('admin.unassign_teacher', assignment_id=a.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button title="Remove assignment" type="submit">×</button>
+              </form>
+            </span>
+            {% else %}
+            <span class="muted">None</span>
+            {% endfor %}
+          </div>
+        </td>
+        <td>{{ c.students|length }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No classes yet.</p>
+  {% endif %}
+</section>
+
+<div class="enroll-grid">
+  <section class="panel">
+    <h2>Add class</h2>
+    <form method="post" action="{{ url_for('admin.class_new') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Class name
+        <input name="name" placeholder="CSE 5A" required>
+      </label>
+      <button class="btn primary" type="submit">Create class</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Add subject</h2>
+    <form method="post" action="{{ url_for('admin.subject_new') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="grid2">
+        <label>Code
+          <input name="code" placeholder="CS601" required>
+        </label>
+        <label>Name
+          <input name="name" placeholder="DBMS" required>
+        </label>
+      </div>
+      <button class="btn primary" type="submit">Create subject</button>
+    </form>
+    {% if subjects %}
+    <div class="subject-list" style="margin-top:14px">
+      {% for s in subjects %}
+      <div class="subject-row">
+        <span class="subject-id">
+          <strong>{{ s.code }}</strong>
+          <span>{{ s.name }}</span>
+        </span>
+        <span class="subject-meta">
+          <a class="btn small" href="{{ url_for('classroom.detail', subject_id=s.id) }}">Schedule</a>
+          <a class="btn small" href="{{ url_for('admin.subject_edit', subject_id=s.id) }}">Edit</a>
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Assign teacher to class</h2>
+  {% if teachers and classrooms %}
+  <form method="post" action="{{ url_for('admin.assign_teacher', classroom_id=0) }}" id="assign-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid3">
+      <label>Teacher
+        <select name="teacher_id" required>
+          {% for t in teachers %}<option value="{{ t.id }}">{{ t.name }} ({{ t.username }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Class
+        <select id="assign-class" required>
+          {% for c in classrooms %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <div style="display:flex;align-items:flex-end;padding-bottom:12px">
+        <button class="btn primary" type="submit">Assign</button>
+      </div>
+    </div>
+  </form>
+  {% else %}
+  <p class="empty">Create at least one class and one teacher account first.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var form = document.getElementById("assign-form");
+    var cls = document.getElementById("assign-class");
+    if (!form || !cls) return;
+    form.addEventListener("submit", function () {
+      form.action = "/admin/classes/" + cls.value + "/assign";
+    });
+  })();
+</script>
+{% endblock %}

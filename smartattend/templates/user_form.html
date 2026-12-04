@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Edit account · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Edit account</h1>
+    <p class="muted">{{ user.name }} · {{ user.role }}{% if user.student %} · {{ user.student.usn }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn small" href="{{ url_for('admin.users') }}">Cancel</a>
+  </div>
+</div>
+
+<section class="panel" style="max-width:560px">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username
+      <input name="username" value="{{ username_value }}" required autocomplete="off">
+    </label>
+    <label>New password (leave blank to keep the current one)
+      <input type="password" name="password" autocomplete="new-password" minlength="6">
+    </label>
+    <button class="btn primary" type="submit">Save account</button>
+  </form>
+</section>
+{% endblock %}

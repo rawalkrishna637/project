@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign in · SMART ATTEND{% endblock %}
+{% block content %}
+<div class="authbox">
+  <h1>SMART ATTEND</h1>
+  <p class="muted">AI-based attendance · Staff and student sign in</p>
+
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username
+      <input name="username" autocomplete="username" required autofocus>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn primary full" type="submit">Sign in</button>
+  </form>
+
+  <p class="muted">No account yet? <a href="{{ url_for('auth.register') }}">Register as a teacher</a></p>
+  <p class="muted">Student logins are created by a teacher under User accounts.</p>
+</div>
+{% endblock %}
